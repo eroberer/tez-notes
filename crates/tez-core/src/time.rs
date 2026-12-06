@@ -37,6 +37,16 @@ pub fn date_stamp(ms: Millis) -> String {
     format!("{y:04}-{m:02}-{d:02}")
 }
 
+/// `YYYY-MM-DD` in the computer's local time zone, for file names people read
+/// (a backup made at 01:00 in Istanbul belongs to that day, not the UTC one).
+pub fn local_date_stamp(ms: Millis) -> String {
+    use chrono::{Local, TimeZone};
+    match Local.timestamp_millis_opt(ms).earliest() {
+        Some(t) => t.format("%Y-%m-%d").to_string(),
+        None => date_stamp(ms),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -47,5 +57,12 @@ mod tests {
         // 2026-12-07T00:00:00Z
         assert_eq!(utc_date(1_796_601_600_000), (2026, 12, 7));
         assert_eq!(date_stamp(951_782_400_000), "2000-02-29");
+    }
+
+    #[test]
+    fn local_stamp_is_within_a_day_of_utc() {
+        // Noon UTC is the same calendar date in every zone from UTC-12 to UTC+11.
+        let noon = 1_796_601_600_000 + 12 * HOUR;
+        assert_eq!(local_date_stamp(noon), "2026-12-07");
     }
 }

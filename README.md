@@ -87,9 +87,9 @@ All three can be changed in **Settings**. To move to a new computer, use **Setti
 
 Requirements:
 
-- [Rust](https://rustup.rs/) (latest stable)
+- [Rust](https://rustup.rs/) 1.89 or newer (latest stable recommended)
 - **Windows:** Visual Studio Build Tools with the "Desktop development with C++" workload
-- **macOS:** Xcode command line tools (`xcode-select --install`)
+- **macOS:** Xcode (it provides the Metal shader compiler). With only the command line tools, add `--features tez-app/runtime-shaders` to the cargo command; shaders are then compiled when the app starts.
 
 ```sh
 git clone https://github.com/YOUR-USERNAME/tez.git

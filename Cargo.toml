@@ -6,7 +6,7 @@ default-members = ["crates/tez-app"]
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
-rust-version = "1.85"
+rust-version = "1.89"
 repository = "https://github.com/YOUR-USERNAME/tez"
 
 [workspace.dependencies]
@@ -20,6 +20,8 @@ zip = { version = "2", default-features = false, features = ["deflate"] }
 chardetng = "0.1"
 encoding_rs = "0.8"
 thiserror = "2"
+# Local calendar dates (backup names, alarm times). `clock` reads the OS time zone; no network.
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 # UI. Pin GPUI to one version; it is pre-1.0 and changes often.
 gpui = "=0.2.2"

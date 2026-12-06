@@ -20,7 +20,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::paths::DataDirs;
 use crate::store::Store;
-use crate::time::{date_stamp, now_ms, Millis, DAY};
+use crate::time::{local_date_stamp, now_ms, Millis, DAY};
 use crate::{Error, Result};
 
 const MANIFEST: &str = "manifest.txt";
@@ -89,7 +89,7 @@ pub fn validate_zip(path: &Path) -> Result<()> {
 pub fn restore_zip(src: &Path, dirs: &DataDirs, current: Store) -> Result<PathBuf> {
     validate_zip(src)?;
     fs::create_dir_all(&dirs.backups)?;
-    let safety = dirs.backups.join(format!("before-restore-{}-{}.zip", date_stamp(now_ms()), now_ms()));
+    let safety = dirs.backups.join(format!("before-restore-{}-{}.zip", local_date_stamp(now_ms()), now_ms()));
     export_zip(&current, dirs, &safety)?;
     // Close the database before replacing its file (Windows cannot rename
     // over an open file).
@@ -144,7 +144,7 @@ pub fn daily_backup(store: &Store, dirs: &DataDirs, now: Millis) -> Result<Optio
     let newest = daily.last().map(|(_, ms)| *ms).unwrap_or(0);
     let mut made = None;
     if now - newest >= DAY {
-        let dest = dirs.backups.join(format!("tez-{}.zip", date_stamp(now)));
+        let dest = dirs.backups.join(format!("tez-{}.zip", local_date_stamp(now)));
         export_zip(store, dirs, &dest)?;
         daily.push((dest.clone(), now));
         made = Some(dest);

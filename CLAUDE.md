@@ -26,7 +26,7 @@ cargo test -p tez-text -p tez-core
 cargo clippy --workspace -- -D warnings
 ```
 
-Needs a recent stable Rust (GPUI 0.2.2 is edition 2024 and its dependencies need ≥ 1.88; CI uses latest stable).
+Needs a recent stable Rust (GPUI 0.2.2 is edition 2024 and its dependencies need ≥ 1.89, the workspace `rust-version`; CI uses latest stable).
 On macOS without full Xcode (command line tools only, so no `metal` compiler) add `--features tez-app/runtime-shaders` to build/run/clippy; release builds leave it off.
 
 ## Product rules (decided — don't change without asking)

@@ -3,6 +3,8 @@ name = "tez-core"
 description = "Tez data layer: SQLite storage, search, alarms, backups. No UI code."
 version.workspace = true
 edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
 
 [dependencies]
 tez-text.workspace = true
@@ -12,3 +14,4 @@ zip.workspace = true
 chardetng.workspace = true
 encoding_rs.workspace = true
 thiserror.workspace = true
+chrono.workspace = true
