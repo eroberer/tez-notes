@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tez — notes and boards, without the wait</title>
+<meta name="description" content="Tez is a small, native notes app with kanban boards. It opens instantly, works offline and keeps everything on your computer.">
+<link rel="icon" href="logo.svg" type="image/svg+xml">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500&family=Newsreader:ital,opsz,wght@0,6..72,400;1,6..72,400;1,6..72,500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --paper: #F4F3EF;
+    --ink: #16171B;
+    --ink-2: #4E5058;
+    --ink-3: #6E7078;
+    --rule: #DDDBD4;
+    --orange: #E2552B;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 17px/1.65 Inter, "Segoe UI", system-ui, sans-serif; }
+  a { color: inherit; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+  a:hover { color: var(--orange); }
+  img { display: block; max-width: 100%; height: auto; }
+
+  .page { max-width: 1120px; margin: 0 auto; padding: 0 28px; }
+  .serif { font-family: Newsreader, Georgia, serif; }
+  .mark { font-family: Newsreader, Georgia, serif; font-style: italic; font-weight: 500; }
+  .mark i { font-style: normal; color: var(--orange); }
+
+  header { display: flex; align-items: center; gap: 10px; padding: 26px 0; }
+  header .mark { font-size: 24px; line-height: 1; }
+  header nav { margin-left: auto; display: flex; gap: 28px; font-size: 15px; }
+  header nav a { text-decoration: none; color: var(--ink-2); }
+  header nav a:hover { color: var(--ink); }
+
+  .intro { padding: 72px 0 56px; max-width: 760px; }
+  .intro h1 { margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: clamp(42px, 6.4vw, 72px); line-height: 1.04; letter-spacing: -0.015em; }
+  .intro h1 em { font-weight: 500; }
+  .intro p { margin: 24px 0 0; font-size: 19px; color: var(--ink-2); max-width: 560px; }
+  .get { margin-top: 32px; display: flex; flex-wrap: wrap; align-items: center; gap: 12px 24px; font-size: 15px; }
+  .get .button { display: inline-block; padding: 11px 18px; border-radius: 6px; background: var(--ink); color: var(--paper); text-decoration: none; font-weight: 500; }
+  .get .button:hover { color: var(--paper); background: #000; }
+  .get .small { color: var(--ink-3); }
+
+  figure { margin: 0; }
+  .frame { border-radius: 10px; overflow: hidden; border: 1px solid #0B0C0E; background: #121316; }
+  figcaption { margin-top: 12px; font-size: 14px; color: var(--ink-3); }
+
+  .rows { margin-top: 112px; display: flex; flex-direction: column; gap: 112px; }
+  .row { display: grid; grid-template-columns: 300px minmax(0, 1fr); gap: 56px; align-items: start; }
+  .row h2 { margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 34px; line-height: 1.15; letter-spacing: -0.01em; }
+  .row p { margin: 14px 0 0; color: var(--ink-2); }
+  .row ul { margin: 18px 0 0; padding: 0; list-style: none; font-size: 15px; color: var(--ink-2); }
+  .row li { padding: 9px 0; border-top: 1px solid var(--rule); }
+  .row li:last-child { border-bottom: 1px solid var(--rule); }
+  kbd { font: 13px/1 Inter, system-ui, sans-serif; padding: 2px 6px; border: 1px solid var(--rule); border-bottom-width: 2px; border-radius: 4px; background: #FBFAF7; color: var(--ink); }
+
+  .principles { margin-top: 128px; padding-top: 48px; border-top: 1px solid var(--ink); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; }
+  .principles h3 { margin: 0; font-family: Newsreader, Georgia, serif; font-style: italic; font-weight: 500; font-size: 22px; }
+  .principles p { margin: 8px 0 0; font-size: 15px; color: var(--ink-2); }
+
+  .download { margin-top: 128px; padding: 56px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 32px; align-items: end; }
+  .download h2 { margin: 0; font-family: Newsreader, Georgia, serif; font-weight: 400; font-size: 40px; line-height: 1.1; }
+  .download p { margin: 10px 0 0; color: var(--ink-2); }
+  .download table { border-collapse: collapse; font-size: 15px; }
+  .download td { padding: 10px 0 10px 28px; border-top: 1px solid var(--rule); }
+  .download tr:first-child td { border-top: none; }
+  .download td:first-child { padding-left: 0; }
+  .download td.muted { color: var(--ink-3); }
+
+  footer { padding: 32px 0 56px; display: flex; flex-wrap: wrap; align-items: center; gap: 16px 28px; font-size: 14px; color: var(--ink-3); }
+  footer .mark { font-size: 18px; color: var(--ink); }
+  footer nav { margin-left: auto; display: flex; gap: 24px; }
+
+  @media (max-width: 860px) {
+    .row { grid-template-columns: 1fr; gap: 24px; }
+    .principles { grid-template-columns: 1fr; gap: 28px; }
+    .download { grid-template-columns: 1fr; }
+    header nav a.hide-sm { display: none; }
+    .rows, .principles, .download { margin-top: 80px; }
+  }
+</style>
+</head>
+<body>
+<div class="page">
+
+  <header>
+    <svg width="28" height="28" viewBox="0 0 120 120" aria-hidden="true"><rect width="120" height="120" rx="28" fill="#16171B"/><text x="54" y="94" text-anchor="middle" font-family="Newsreader, Georgia, serif" font-style="italic" font-weight="500" font-size="100" fill="#F4F4F6">t</text><circle cx="86" cy="88" r="7" fill="#FF6A3D"/></svg>
+    <span class="mark">tez<i>.</i></span>
+    <nav aria-label="Main">
+      <a class="hide-sm" href="#notes">Tour</a>
+      <a class="hide-sm" href="#download">Download</a>
+      <a href="https://github.com/YOUR-USERNAME/tez">GitHub</a>
+    </nav>
+  </header>
+
+  <section class="intro">
+    <h1>Notes and boards, <em>without the wait.</em></h1>
+    <p>Tez is a small, native app for writing things down and keeping track of what's next. It opens instantly, works offline, and keeps everything on your computer.</p>
+    <div class="get">
+      <a class="button" href="https://github.com/YOUR-USERNAME/tez/releases/latest">Download</a>
+      <span class="small">Windows 10 and 11 · macOS on Apple Silicon · Free and open source</span>
+    </div>
+  </section>
+
+  <figure>
+    <div class="frame"><img src="screenshots/notes.png" width="2560" height="1600" alt="Tez showing a page with a checklist, a code block, attachments and the pages that link to it"></div>
+    <figcaption>A page in Tez. Screenshots show the Turkish interface; English is built in too.</figcaption>
+  </figure>
+
+  <div class="rows">
+    <div class="row" id="notes">
+      <div>
+        <h2>Write it down.</h2>
+        <p>Notebooks hold pages. Pages hold whatever you need: headings, lists, to-dos, code and files.</p>
+        <ul>
+          <li>Paste from Word, Outlook or OneNote and keep the formatting</li>
+          <li>Type <kbd>[[</kbd> to link another page</li>
+          <li>Drop a file on a page to attach it</li>
+          <li>Export any page to Markdown or HTML</li>
+        </ul>
+      </div>
+      <figure><div class="frame"><img src="screenshots/notes-menu.png" width="2560" height="1600" alt="A page with its menu open, showing pin, move, duplicate and export to Markdown or HTML" loading="lazy"></div></figure>
+    </div>
+
+    <div class="row">
+      <div>
+        <h2>Plan what's next.</h2>
+        <p>Every board starts with To Do, In Progress and Done. Rename them, add your own, drag cards across.</p>
+        <ul>
+          <li>Set an alarm on a card and get a desktop notification</li>
+          <li>Link a card to the pages behind it</li>
+          <li>Archive finished cards, restore them any time</li>
+        </ul>
+      </div>
+      <figure><div class="frame"><img src="screenshots/board.png" width="2560" height="1600" alt="A kanban board with To Do, In Progress and Done columns" loading="lazy"></div></figure>
+    </div>
+
+    <div class="row">
+      <div>
+        <h2>Find it again.</h2>
+        <p>Press <kbd>Ctrl</kbd> <kbd>P</kbd> and start typing. Pages, cards and commands show up as you type.</p>
+      </div>
+      <figure><div class="frame"><img src="screenshots/search.png" width="2560" height="1600" alt="The search palette listing pages, cards and commands for the word 'toplantı'" loading="lazy"></div></figure>
+    </div>
+
+    <div class="row">
+      <div>
+        <h2>Keep it simple.</h2>
+        <p>A card has a title, a short note, one alarm and its linked pages. That's it.</p>
+      </div>
+      <figure><div class="frame"><img src="screenshots/card.png" width="2560" height="1600" alt="A card opened over the board, showing its title, alarm, description and linked pages" loading="lazy"></div></figure>
+    </div>
+  </div>
+
+  <section class="principles" aria-label="Principles">
+    <div>
+      <h3>Native</h3>
+      <p>Written in Rust and drawn on the GPU. No browser engine inside, so it stays quick and light.</p>
+    </div>
+    <div>
+      <h3>Local</h3>
+      <p>One file in your Documents folder. No account, no sync, no telemetry. Tez never goes online.</p>
+    </div>
+    <div>
+      <h3>Portable</h3>
+      <p>Daily backups, and your whole library in a single zip when you move to a new computer.</p>
+    </div>
+  </section>
+
+  <section class="download" id="download">
+    <div>
+      <h2>Get Tez.</h2>
+      <p>Download the zip, unzip it, run it. No installer, no admin rights.</p>
+    </div>
+    <table>
+      <tr><td><a href="https://github.com/YOUR-USERNAME/tez/releases/latest">Windows</a></td><td class="muted">10 and 11, 64-bit</td></tr>
+      <tr><td><a href="https://github.com/YOUR-USERNAME/tez/releases/latest">macOS</a></td><td class="muted">Apple Silicon</td></tr>
+      <tr><td><a href="https://github.com/YOUR-USERNAME/tez">Source code</a></td><td class="muted">GitHub</td></tr>
+    </table>
+  </section>
+
+  <footer>
+    <span class="mark">tez<i>.</i></span>
+    <span>“Tez” means quick in old Turkish.</span>
+    <nav aria-label="Footer">
+      <a href="https://github.com/YOUR-USERNAME/tez/releases">Releases</a>
+      <a href="https://github.com/YOUR-USERNAME/tez/issues">Feedback</a>
+    </nav>
+  </footer>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,14 @@
+[package]
+name = "tez-app"
+description = "Tez desktop app (GPUI)."
+version.workspace = true
+edition.workspace = true
+
+[[bin]]
+name = "tez"
+path = "src/main.rs"
+
+[dependencies]
+tez-core.workspace = true
+tez-text.workspace = true
+gpui.workspace = true

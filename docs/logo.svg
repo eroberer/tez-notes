@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120" viewBox="0 0 120 120" role="img" aria-label="Tez">
+  <rect x="1" y="1" width="118" height="118" rx="28" fill="#16171B" stroke="#F4F4F6" stroke-opacity="0.16" stroke-width="1.5"/>
+  <text x="54" y="94" text-anchor="middle" font-family="Newsreader, Georgia, 'Times New Roman', serif" font-style="italic" font-weight="500" font-size="100" fill="#F4F4F6">t</text>
+  <circle cx="86" cy="88" r="7" fill="#FF6A3D"/>
+</svg>

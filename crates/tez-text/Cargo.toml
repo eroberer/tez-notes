@@ -1,0 +1,7 @@
+[package]
+name = "tez-text"
+description = "Text helpers for Tez: Turkish-aware folding and sorting, wiki links, ordering keys, drop classification. No dependencies."
+version.workspace = true
+edition.workspace = true
+
+[dependencies]

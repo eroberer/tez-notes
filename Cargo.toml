@@ -1,0 +1,30 @@
+[workspace]
+resolver = "2"
+members = ["crates/tez-text", "crates/tez-core", "crates/tez-app"]
+default-members = ["crates/tez-app"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+repository = "https://github.com/YOUR-USERNAME/tez"
+
+[workspace.dependencies]
+tez-text = { path = "crates/tez-text" }
+tez-core = { path = "crates/tez-core" }
+
+# Storage. "bundled" compiles SQLite in, with FTS5 enabled.
+rusqlite = { version = "0.32", features = ["bundled"] }
+dirs = "5"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+chardetng = "0.1"
+encoding_rs = "0.8"
+thiserror = "2"
+
+# UI. Pin GPUI to one version; it is pre-1.0 and changes often.
+gpui = "=0.2.2"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
