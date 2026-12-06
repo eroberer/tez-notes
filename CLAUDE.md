@@ -26,6 +26,9 @@ cargo test -p tez-text -p tez-core
 cargo clippy --workspace -- -D warnings
 ```
 
+Needs a recent stable Rust (GPUI 0.2.2 is edition 2024 and its dependencies need ≥ 1.88; CI uses latest stable).
+On macOS without full Xcode (command line tools only, so no `metal` compiler) add `--features tez-app/runtime-shaders` to build/run/clippy; release builds leave it off.
+
 ## Product rules (decided — don't change without asking)
 
 - Two levels only: Notebook > Page. No sub-pages, no sections.
@@ -54,13 +57,12 @@ cargo clippy --workspace -- -D warnings
 
 Phase 1 (this commit): workspace, tez-text (tested), tez-core (schema, Store, search, links, alarms, archive, backup/restore, import decoding, seed), tez-app skeleton (sidebar, read-only page view with backlinks, board view with add card).
 
-tez-core and tez-app were written without network access, so they have not been compiled yet. First local step: `cargo build` and `cargo test -p tez-core`, fix any API mismatches (most likely in GPUI method names).
+The workspace builds, tests pass and clippy is clean (checked on macOS arm64, Rust 1.100). First run seeds the sample notebook, board and overdue card as expected.
 
 ## Next steps
 
-1. Build locally, fix compile issues, run tests.
-2. Block editor (Markdown-backed): paragraphs, H1–H3, lists, to-dos, quote, code, links, `[[` suggestion popup (`Store::page_suggestions`), Ctrl+F find/replace.
-3. Card detail window (title edit in place, alarm, description, linked pages), drag-and-drop between columns (`Store::move_card`), archive drawer.
-4. Alarm timer (`Store::next_alarm_at`) + Windows toast; missed-alarms dialog on launch.
-5. Ctrl+P palette (`Store::search`, `recent_pages`), tabs, settings screen, export/restore UI, file drop (`tez_core::import`).
-6. Light theme, i18n polish, bundled fonts (Inter, Newsreader for the logo), app icon (.ico/.icns).
+1. Block editor (Markdown-backed): paragraphs, H1–H3, lists, to-dos, quote, code, links, `[[` suggestion popup (`Store::page_suggestions`), Ctrl+F find/replace.
+2. Card detail window (title edit in place, alarm, description, linked pages), drag-and-drop between columns (`Store::move_card`), archive drawer.
+3. Alarm timer (`Store::next_alarm_at`) + Windows toast; missed-alarms dialog on launch.
+4. Ctrl+P palette (`Store::search`, `recent_pages`), tabs, settings screen, export/restore UI, file drop (`tez_core::import`).
+5. Light theme, i18n polish, bundled fonts (Inter, Newsreader for the logo), app icon (.ico/.icns).
