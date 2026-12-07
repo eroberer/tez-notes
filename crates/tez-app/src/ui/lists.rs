@@ -264,15 +264,40 @@ pub fn render_settings(app: &TezApp, cx: &mut Context<TezApp>) -> impl IntoEleme
                 t.about,
                 div()
                     .flex()
-                    .items_center()
-                    .gap_3()
-                    .child(div().text_size(px(13.5)).child(format!("Tez {}", env!("CARGO_PKG_VERSION"))))
-                    .child(div().text_size(px(13.5)).text_color(rgb(TEXT_2)).child("Designed and built by Fatih Şimşek (efatih0@gmail.com)"))
-                    // Opens the project page in the browser; Tez itself stays offline.
-                    .child(button("about-github", Some("globe"), "GitHub").on_click(|_, _, cx| cx.open_url(env!("CARGO_PKG_REPOSITORY")))),
+                    .flex_col()
+                    .gap_2()
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_3()
+                            .child(div().text_size(px(13.5)).child(format!("Tez {}", env!("CARGO_PKG_VERSION"))))
+                            // Opens the project page in the browser; Tez itself stays offline.
+                            .child(button("about-github", Some("globe"), "GitHub").on_click(|_, _, cx| cx.open_url(env!("CARGO_PKG_REPOSITORY")))),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .items_center()
+                            .gap_1()
+                            .text_size(px(13.))
+                            .text_color(rgb(TEXT_2))
+                            .child("Designed and built by Fatih Şimşek · Feedback:")
+                            .child(
+                                div()
+                                    .id("about-mail")
+                                    .cursor(CursorStyle::PointingHand)
+                                    .text_color(rgb(ACCENT_TEXT))
+                                    .hover(|s| s.underline())
+                                    .child(FEEDBACK_EMAIL)
+                                    .on_click(|_, _, cx| cx.open_url(&format!("mailto:{FEEDBACK_EMAIL}?subject=Tez%20feedback"))),
+                            ),
+                    ),
             )),
     )
 }
+
+const FEEDBACK_EMAIL: &str = "efatih0@gmail.com";
 
 /// One movable folder: name, path, "open" and "change".
 fn location_row(t: &'static Labels, label: &'static str, path: &std::path::Path, which: Location, cx: &mut Context<TezApp>) -> Div {
