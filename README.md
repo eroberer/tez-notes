@@ -32,6 +32,8 @@ Tez takes the opposite approach:
 - **Notes and tasks in one place.** Write in notebooks, plan on kanban boards, and link the two together.
 - **Built for work computers.** No admin rights needed to install, works fully offline, and keeps your data in your Documents folder.
 
+Tez was made with one kind of machine in mind: the work computer behind a strict firewall, the laptop on a network that blocks most of the web, the PC that rarely sees the internet at all. Everything it needs, fonts included, is inside the download. Copy the zip over on a USB stick, unzip it, and it works exactly as it does anywhere else.
+
 *Tez* means "quick" in old Turkish.
 
 ## Features

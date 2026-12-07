@@ -62,6 +62,9 @@
 
   .principles { margin-top: 128px; padding-top: 48px; border-top: 1px solid var(--ink); display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 40px; }
   .principles h3 { margin: 0; font-family: Newsreader, Georgia, serif; font-style: italic; font-weight: 500; font-size: 22px; }
+  .offline { margin-top: 96px; max-width: 640px; }
+  .offline .serif { margin: 0; font-style: italic; font-size: 28px; line-height: 1.2; color: var(--ink); }
+  .offline p { margin: 12px 0 0; font-size: 16px; color: var(--ink-2); }
   .principles p { margin: 8px 0 0; font-size: 15px; color: var(--ink-2); }
 
   .download { margin-top: 128px; padding: 56px 0; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 32px; align-items: end; }
@@ -82,7 +85,7 @@
     .principles { grid-template-columns: 1fr; gap: 28px; }
     .download { grid-template-columns: 1fr; }
     header nav a.hide-sm { display: none; }
-    .rows, .principles, .download { margin-top: 80px; }
+    .rows, .principles, .offline, .download { margin-top: 80px; }
   }
 </style>
 </head>
@@ -171,6 +174,11 @@
       <h3>Portable</h3>
       <p>Daily backups, and your whole library in a single zip when you move to a new computer.</p>
     </div>
+  </section>
+
+  <section class="offline" aria-label="Made for offline computers">
+    <p class="serif">Made for the computers the internet forgets.</p>
+    <p>Work laptops behind strict firewalls, office PCs on locked-down networks, machines that rarely get online at all. Tez needs none of it: fonts, icons and everything else ship inside the download. Bring it over on a USB stick and it works the same as anywhere else.</p>
   </section>
 
   <section class="download" id="download">
