@@ -14,7 +14,8 @@ the short version for working on the code.
 crates/tez-text   dependency-free helpers (Turkish fold/sort, [[links]], ordering keys, drop rules, Markdown blocks/editing, HTML in/out, code highlighting). Fully unit-tested.
 crates/tez-core   data layer: SQLite schema + migrations, Store API, search, alarms, backups, first-run seed. No UI code.
 crates/tez-app    GPUI desktop app (binary name: tez). UI only; all data access goes through tez_core::Store.
-docs/             product page (GitHub Pages) + screenshots
+site/             website source (index.html = English page + template, tr.json = Turkish text)
+docs/             built website for GitHub Pages (don't edit the HTML by hand) + screenshots, fonts
 .github/workflows/release.yml   tag v* → Windows x64 zip + macOS arm64 zip on GitHub Releases
 ```
 
@@ -58,10 +59,10 @@ On macOS without full Xcode (command line tools only, so no `metal` compiler) ad
 
 Any change to what the app looks like or does must be checked against the public docs, in the same change:
 
-- `docs/index.html` (website): English text in the HTML, Turkish in the `tr` table in its `<script>`; update both. The version number appears in both.
+- Website: edit `site/index.html` (English) and `site/tr.json` (Turkish, same keys), then run `python3 scripts/build_site.py`. It writes minified `docs/index.html`, `docs/tr/index.html` (own URL for Turkish SEO), `sitemap.xml` and `robots.txt`, and fills in the version from `Cargo.toml`. Commit the built files. The site must stay fast: no frameworks, no third-party requests (fonts are self-hosted subsets from `scripts/site_fonts.py`), images as WebP with `srcset`. It follows the system light/dark setting; the header button overrides it.
 - `README.md` (features, download, build steps, version in `git checkout v…` and the tag examples).
-- `docs/screenshots/*.png`: retake with `scripts/screenshots.sh [scene…]` (macOS, screen unlocked). It builds a debug app, fills a temp folder with `cargo run -p tez-core --example demo_data`, and opens each scene through the debug-only `TEZ_SHOT` hook (`TezApp::screenshot_view`). If the window size changes, update the `width`/`height` of the `<img>` tags.
-- Version bumps: `Cargo.toml` (workspace), README, `docs/index.html` (EN + TR), release.yml comment.
+- `docs/screenshots/*.webp`: retake with `PYTHON=<venv python with Pillow> scripts/screenshots.sh [scene…]` (macOS, screen unlocked). It builds a debug app, fills a temp folder with `cargo run -p tez-core --example demo_data` (light, then dark), opens each scene through the debug-only `TEZ_SHOT` hook (`TezApp::screenshot_view`) and writes `<scene>[-dark]-<960|1600|2720>.webp` plus `docs/og.jpg` (`scripts/site_images.py`). README uses the 1600 ones in a `<picture>` (dark variant for dark GitHub). If the window size changes, update `SHOT_SIZE` in `scripts/build_site.py`.
+- Version bumps: `Cargo.toml` (workspace), README, release.yml comment, then `python3 scripts/build_site.py` (the site reads the version from Cargo.toml).
 
 ## Status
 

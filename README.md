@@ -15,7 +15,7 @@
   <a href="#building-from-source">Build from source</a>
 </p>
 
-<p align="center"><img src="docs/screenshots/notes.png" alt="Tez showing a page with a checklist, attachments and backlinks" width="900"></p>
+<p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/notes-dark-1600.webp"><img src="docs/screenshots/notes-1600.webp" alt="Tez showing a page with a checklist, attachments and backlinks" width="900"></picture></p>
 
 ---
 
@@ -46,7 +46,7 @@ Tez was made with one kind of machine in mind: the work computer behind a strict
 - Link pages with `[[`, click a link to open that page, and see every page that links back
 - Find and replace in a page (`Ctrl+F`)
 
-<img src="docs/screenshots/board.png" alt="A kanban board in Tez" width="900">
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/board-dark-1600.webp"><img src="docs/screenshots/board-1600.webp" alt="A kanban board in Tez" width="900"></picture>
 
 **Boards**
 - Kanban boards with `To Do`, `In Progress` and `Done` columns, all renameable

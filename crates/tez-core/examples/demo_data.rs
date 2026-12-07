@@ -1,7 +1,7 @@
 //! Demo data for the website screenshots (`scripts/screenshots.sh`):
 //! a Turkish first run plus a few notebooks, pages, a board and cards.
 //!
-//!     cargo run -p tez-core --example demo_data -- <empty folder>
+//!     cargo run -p tez-core --example demo_data -- <empty folder> [dark]
 
 use tez_core::seed::{seed_first_run, Lang};
 use tez_core::time::{local_day_bounds, now_ms, DAY, HOUR};
@@ -13,6 +13,9 @@ fn main() {
     dirs.create_all().unwrap();
     let mut s = Store::open(&dirs.db_file).unwrap();
     seed_first_run(&mut s, Lang::Tr).unwrap();
+    if std::env::args().nth(2).as_deref() == Some("dark") {
+        s.set_setting("theme", "dark").unwrap();
+    }
     let is = s.create_notebook("İş").unwrap();
     s.create_notebook("Kişisel").unwrap();
     let mt = s.create_page(is, "Müşteri talepleri", PageKind::Rich, "Toplantıda istenen dışa aktarma formatları: PDF, HTML.").unwrap();

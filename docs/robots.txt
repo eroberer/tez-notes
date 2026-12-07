@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://eroberer.github.io/tez-notes/sitemap.xml
