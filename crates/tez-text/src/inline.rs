@@ -21,22 +21,25 @@ pub struct InlineStyle {
     pub link: bool,
     /// Markdown syntax characters (`**`, `[[`, `](url)` ...).
     pub marker: bool,
+    /// `<u>underlined</u>` text (HTML tags are allowed in Markdown).
+    pub underline: bool,
 }
 
-const BOLD: u8 = 1;
-const ITALIC: u8 = 2;
-const STRIKE: u8 = 4;
-const HIGHLIGHT: u8 = 8;
-const CODE: u8 = 16;
-const WIKI: u8 = 32;
-const LINK: u8 = 64;
-const MARKER: u8 = 128;
+const BOLD: u16 = 1;
+const ITALIC: u16 = 2;
+const STRIKE: u16 = 4;
+const HIGHLIGHT: u16 = 8;
+const CODE: u16 = 16;
+const WIKI: u16 = 32;
+const LINK: u16 = 64;
+const MARKER: u16 = 128;
+const UNDERLINE: u16 = 256;
 
 /// Split `text` into consecutive runs with their styles. The runs cover the
 /// whole text and break only on char boundaries.
 pub fn inline_runs(text: &str) -> Vec<(Range<usize>, InlineStyle)> {
     let bytes = text.as_bytes();
-    let mut flags = vec![0u8; bytes.len()];
+    let mut flags = vec![0u16; bytes.len()];
     // Bytes that belong to code spans or links and are not scanned for
     // emphasis.
     let mut taken = vec![false; bytes.len()];
@@ -81,7 +84,9 @@ pub fn inline_runs(text: &str) -> Vec<(Range<usize>, InlineStyle)> {
                 if label_ok && bytes.get(close + 1) == Some(&b'(') {
                     if let Some(end) = text[close + 2..].find(')').map(|n| close + 2 + n) {
                         if !text[close + 2..end].contains([' ', '\n']) && end > close + 2 {
-                            mark(&mut flags, i..i + 1, MARKER);
+                            // `![alt](src)`: the `!` is syntax too.
+                            let start = if i > 0 && bytes[i - 1] == b'!' && !taken[i - 1] { i - 1 } else { i };
+                            mark(&mut flags, start..i + 1, MARKER);
                             mark(&mut flags, i + 1..close, LINK);
                             mark(&mut flags, close..end + 1, MARKER);
                             // The label can still be bold etc.; the URL can't.
@@ -95,6 +100,26 @@ pub fn inline_runs(text: &str) -> Vec<(Range<usize>, InlineStyle)> {
             }
         }
         i += 1;
+    }
+
+    // <u>underline</u>, on one line.
+    let mut i = 0;
+    while let Some(open) = text[i..].find("<u>").map(|n| i + n) {
+        if taken[open] {
+            i = open + 3;
+            continue;
+        }
+        let Some(close) = text[open + 3..].find("</u>").map(|n| open + 3 + n) else { break };
+        if text[open + 3..close].contains('\n') {
+            i = open + 3;
+            continue;
+        }
+        mark(&mut flags, open..open + 3, MARKER);
+        mark(&mut flags, open + 3..close, UNDERLINE);
+        mark(&mut flags, close..close + 4, MARKER);
+        taken[open..open + 3].iter_mut().for_each(|t| *t = true);
+        taken[close..close + 4].iter_mut().for_each(|t| *t = true);
+        i = close + 4;
     }
 
     for (delim, style) in [("**", BOLD), ("__", BOLD), ("~~", STRIKE), ("==", HIGHLIGHT)] {
@@ -117,7 +142,7 @@ pub fn inline_runs(text: &str) -> Vec<(Range<usize>, InlineStyle)> {
     runs
 }
 
-fn style_of(f: u8) -> InlineStyle {
+fn style_of(f: u16) -> InlineStyle {
     InlineStyle {
         bold: f & BOLD != 0,
         italic: f & ITALIC != 0,
@@ -127,16 +152,17 @@ fn style_of(f: u8) -> InlineStyle {
         wiki_link: f & WIKI != 0,
         link: f & LINK != 0,
         marker: f & MARKER != 0,
+        underline: f & UNDERLINE != 0,
     }
 }
 
-fn mark(flags: &mut [u8], r: Range<usize>, f: u8) {
+fn mark(flags: &mut [u16], r: Range<usize>, f: u16) {
     flags[r].iter_mut().for_each(|x| *x |= f);
 }
 
 /// Pair up `delim` occurrences on the same line: an opener is followed by a
 /// non-space, a closer is preceded by one.
-fn pair(text: &str, flags: &mut [u8], taken: &mut [bool], delim: &str, style: u8) {
+fn pair(text: &str, flags: &mut [u16], taken: &mut [bool], delim: &str, style: u16) {
     let bytes = text.as_bytes();
     let d = delim.len();
     let single = d == 1;
@@ -219,6 +245,7 @@ mod tests {
                 (s.code, 'c'),
                 (s.wiki_link, 'w'),
                 (s.link, 'l'),
+                (s.underline, 'u'),
             ] {
                 if on {
                     tag.push(c);
@@ -247,6 +274,7 @@ mod tests {
     fn code_and_links() {
         assert_eq!(show("run `a **b**` now"), "run <c:a **b**> now");
         assert_eq!(show("see [[Kısayollar]] and [site](https://x.y)"), "see <w:Kısayollar> and <l:site>");
+        assert_eq!(show("![resim](a.png)"), "<l:resim>");
         assert_eq!(show("[not a link] (x)"), "[not a link] (x)");
     }
 
@@ -259,5 +287,11 @@ mod tests {
         for w in runs.windows(2) {
             assert_eq!(w[0].0.end, w[1].0.start);
         }
+    }
+
+    #[test]
+    fn underline_tags() {
+        assert_eq!(show("a <u>b</u> c"), "a <u:b> c");
+        assert_eq!(show("<u>no close"), "<u>no close");
     }
 }

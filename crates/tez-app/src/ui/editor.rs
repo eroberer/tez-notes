@@ -7,18 +7,21 @@
 
 use std::cell::{Cell, RefCell};
 use std::ops::Range;
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::Duration;
 
 use gpui::{
-    actions, anchored, canvas, deferred, div, fill, font, point, prelude::*, px, rgb, rgba, size, App, Bounds, ClipboardItem,
+    actions, anchored, canvas, deferred, div, fill, font, img, point, prelude::*, px, size, App, Bounds, ClipboardItem, ObjectFit,
     Context, CursorStyle, ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable, Font, FontStyle,
     FontWeight, Hsla, KeyBinding, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, Pixels, Point, ScrollHandle,
     SharedString, StrikethroughStyle, StyledText, Subscription, Task, TextLayout, TextRun, UTF16Selection, UnderlineStyle, Window,
 };
 use tez_core::seed::Lang;
 use tez_core::Id;
-use tez_text::{find_all, inline_runs, list_numbers, parse_wiki_links, BlockKind, Doc, InlineStyle, PageKind, Pos};
+use tez_text::from_html::{has_formatting, html_to_markdown};
+use tez_text::highlight::{highlight, Token};
+use tez_text::{find_all, image_markdown, image_ref, inline_runs, list_numbers, parse_wiki_links, BlockKind, Doc, InlineStyle, PageKind, Pos};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::i18n::labels;
@@ -63,6 +66,7 @@ actions!(
         Bold,
         Italic,
         Strike,
+        Underline,
         Heading1,
         Heading2,
         Heading3,
@@ -125,6 +129,7 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("secondary-b", Bold, c),
         KeyBinding::new("secondary-i", Italic, c),
         KeyBinding::new("secondary-shift-x", Strike, c),
+        KeyBinding::new("secondary-u", Underline, c),
         KeyBinding::new("secondary-1", Heading1, c),
         KeyBinding::new("secondary-2", Heading2, c),
         KeyBinding::new("secondary-3", Heading3, c),
@@ -137,6 +142,19 @@ pub fn bind_keys(cx: &mut App) {
 const SAVE_DELAY: Duration = Duration::from_millis(500);
 pub const SUGGESTION_LIMIT: usize = 8;
 
+/// Formatting commands from the page toolbar.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Format {
+    Bold,
+    Italic,
+    Underline,
+    Heading1,
+    Heading2,
+    Todo,
+    Link,
+    CodeBlock,
+}
+
 pub enum EditorEvent {
     /// The page body to store.
     Save(String),
@@ -144,6 +162,9 @@ pub enum EditorEvent {
     LinkQuery(String),
     /// Open the page a `[[link]]` points to.
     OpenLink(String),
+    /// An image was pasted: the app saves it as an attachment and calls
+    /// `insert_image`.
+    PasteImage(gpui::Image),
 }
 
 impl EventEmitter<EditorEvent> for PageEditor {}
@@ -179,6 +200,8 @@ pub struct PageEditor {
     suggestions: Vec<(Id, String)>,
     suggestion_ix: usize,
     find: Option<FindBar>,
+    /// Where `attachments/...` image paths point.
+    attachments_dir: PathBuf,
 }
 
 impl PageEditor {
@@ -206,7 +229,42 @@ impl PageEditor {
             suggestions: Vec::new(),
             suggestion_ix: 0,
             find: None,
+            attachments_dir: PathBuf::new(),
         }
+    }
+
+    pub fn set_attachments_dir(&mut self, dir: PathBuf) {
+        self.attachments_dir = dir;
+    }
+
+    /// The file an image block shows: `attachments/name` (Tez's own
+    /// attachments, wherever that folder is), an absolute path or a
+    /// `file://` URL. Web images are not loaded (no network).
+    fn image_path(&self, src: &str) -> Option<PathBuf> {
+        let src = src.replace("%20", " ");
+        if let Some(name) = src.strip_prefix("attachments/") {
+            return Some(self.attachments_dir.join(name));
+        }
+        let path = PathBuf::from(src.strip_prefix("file://").unwrap_or(&src));
+        path.is_absolute().then_some(path)
+    }
+
+    /// Put `![alt](src)` on its own line after the cursor's block.
+    pub fn insert_image(&mut self, alt: &str, src: &str, cx: &mut Context<Self>) {
+        if self.doc.is_plain() {
+            return;
+        }
+        let now = Self::now();
+        let head = self.doc.head;
+        if !self.doc.block(head.block).text.is_empty() {
+            let end = Pos::new(head.block, self.doc.block(head.block).text.len());
+            self.doc.set_cursor(end);
+            self.doc.enter(now);
+        }
+        self.doc.insert_text(&image_markdown(alt, src), now);
+        self.doc.enter(now);
+        self.doc.break_undo_group();
+        self.changed(cx);
     }
 
     pub fn scroll_handle(&self) -> &ScrollHandle {
@@ -598,7 +656,25 @@ impl PageEditor {
     }
 
     fn paste(&mut self, _: &Paste, _: &mut Window, cx: &mut Context<Self>) {
-        if let Some(text) = cx.read_from_clipboard().and_then(|item| item.text()) {
+        let Some(item) = cx.read_from_clipboard() else { return };
+        if !self.doc.is_plain() {
+            let image = item.entries().iter().find_map(|e| match e {
+                gpui::ClipboardEntry::Image(img) => Some(img.clone()),
+                _ => None,
+            });
+            if let Some(img) = image {
+                cx.emit(EditorEvent::PasteImage(img));
+                return;
+            }
+            // Word, Outlook, web pages: keep headings, lists, bold, tables.
+            if let Some(md) = clipboard_html().filter(|h| has_formatting(h)).map(|h| html_to_markdown(&h)).filter(|m| !m.is_empty()) {
+                self.doc.insert_text(&md, Self::now());
+                self.doc.break_undo_group();
+                self.changed(cx);
+                return;
+            }
+        }
+        if let Some(text) = item.text() {
             self.doc.insert_text(&text, Self::now());
             self.doc.break_undo_group();
             self.changed(cx);
@@ -648,6 +724,45 @@ impl PageEditor {
 
     fn strike(&mut self, _: &Strike, _: &mut Window, cx: &mut Context<Self>) {
         self.wrap("~~", cx);
+    }
+
+    fn underline(&mut self, _: &Underline, _: &mut Window, cx: &mut Context<Self>) {
+        self.format(Format::Underline, cx);
+    }
+
+    /// Apply a toolbar command to the selection.
+    pub fn format(&mut self, f: Format, cx: &mut Context<Self>) {
+        if self.doc.is_plain() {
+            return;
+        }
+        match f {
+            Format::Bold => self.wrap("**", cx),
+            Format::Italic => self.wrap("*", cx),
+            Format::Underline => {
+                self.doc.toggle_wrap_pair("<u>", "</u>", Self::now());
+                self.changed(cx);
+            }
+            Format::Heading1 => self.heading(1, cx),
+            Format::Heading2 => self.heading(2, cx),
+            Format::Todo => {
+                self.doc.set_kind(BlockKind::Todo(false), Self::now());
+                self.changed(cx);
+            }
+            Format::CodeBlock => {
+                self.doc.toggle_code_block(Self::now());
+                self.changed(cx);
+            }
+            Format::Link => {
+                self.doc.toggle_wrap_pair("[[", "]]", Self::now());
+                // Ask for suggestions even if the query text didn't change.
+                self.link_query = None;
+                self.changed(cx);
+            }
+        }
+    }
+
+    pub fn focus_editor(&self, window: &mut Window) {
+        window.focus(&self.focus);
     }
 
     fn heading(&mut self, level: u8, cx: &mut Context<Self>) {
@@ -747,11 +862,12 @@ impl PageEditor {
                     }
                     InputEvent::Submit { back } => this.jump_to_match(if *back { -1 } else { 1 }, cx),
                     InputEvent::Cancel => this.close_find(window, cx),
+                    _ => {}
                 }),
                 cx.subscribe_in(&replace, window, |this, _, ev: &InputEvent, window, cx| match ev {
                     InputEvent::Submit { .. } => this.replace_current(cx),
                     InputEvent::Cancel => this.close_find(window, cx),
-                    InputEvent::Changed => {}
+                    _ => {}
                 }),
             ];
             self.find = Some(FindBar { query, replace, matches: Vec::new(), current: None, _subs: subs });
@@ -847,10 +963,15 @@ impl PageEditor {
             None => (Vec::new(), None),
         };
         let marked = if self.doc.head.block == ix { self.marked.clone() } else { None };
+        let syntax = match &b.kind {
+            BlockKind::Code(lang) if !self.doc.is_plain() => highlight(lang, text),
+            _ => Vec::new(),
+        };
 
         // All places where some style changes.
         let mut cuts: Vec<usize> = vec![0, text.len()];
         cuts.extend(styles.iter().map(|(r, _)| r.start));
+        cuts.extend(syntax.iter().map(|(r, _)| r.start));
         for r in matches.iter().chain(marked.iter()) {
             cuts.push(r.start);
             cuts.push(r.end);
@@ -860,7 +981,7 @@ impl PageEditor {
         cuts.dedup();
 
         let mut runs = Vec::new();
-        let mut si = 0;
+        let (mut si, mut ti) = (0, 0);
         for w in cuts.windows(2) {
             let (start, end) = (w[0], w[1]);
             if start == end {
@@ -878,6 +999,25 @@ impl PageEditor {
                 f.style = FontStyle::Italic;
             }
             let mut c = color;
+            while ti < syntax.len() && syntax[ti].0.end <= start {
+                ti += 1;
+            }
+            if let Some((_, tok)) = syntax.get(ti).filter(|(r, _)| r.start <= start) {
+                let col = match tok {
+                    Token::Keyword => Some(SYN_KEYWORD),
+                    Token::String => Some(SYN_STRING),
+                    Token::Comment => Some(SYN_COMMENT),
+                    Token::Number => Some(SYN_NUMBER),
+                    Token::Type => Some(SYN_TYPE),
+                    Token::Plain => None,
+                };
+                if let Some(col) = col {
+                    c = rgb(col).into();
+                }
+                if *tok == Token::Comment {
+                    f.style = FontStyle::Italic;
+                }
+            }
             if s.marker {
                 c = rgb(MARKER).into();
             } else if s.wiki_link || s.link {
@@ -900,7 +1040,7 @@ impl PageEditor {
                 font: f,
                 color: c,
                 background_color: bg,
-                underline: (underline_marked || s.link)
+                underline: (underline_marked || s.link || s.underline)
                     .then(|| UnderlineStyle { color: Some(c), thickness: px(1.), wavy: false }),
                 strikethrough: strike.then(|| StrikethroughStyle { thickness: px(1.), color: Some(c) }),
             });
@@ -915,13 +1055,13 @@ impl PageEditor {
         let done = matches!(b.kind, BlockKind::Todo(true));
 
         let (size_px, line_px, color, weight) = match &b.kind {
-            BlockKind::Heading(1) => (26., 34., TEXT, FontWeight::SEMIBOLD),
-            BlockKind::Heading(2) => (18., 28., TEXT, FontWeight::SEMIBOLD),
-            BlockKind::Heading(_) => (15., 24., TEXT, FontWeight::SEMIBOLD),
-            BlockKind::Code(_) | BlockKind::Raw => (12.5, 20., TEXT_2, FontWeight::NORMAL),
-            BlockKind::Todo(true) => (14., 24., MUTED, FontWeight::NORMAL),
-            BlockKind::Todo(false) | BlockKind::Bullet | BlockKind::Numbered => (14., 24., TEXT, FontWeight::NORMAL),
-            BlockKind::Paragraph | BlockKind::Quote => (14., 24., TEXT_2, FontWeight::NORMAL),
+            BlockKind::Heading(1) => (24., 32., TEXT, FontWeight::BOLD),
+            BlockKind::Heading(2) => (19., 28., TEXT, FontWeight::SEMIBOLD),
+            BlockKind::Heading(_) => (16., 24., TEXT, FontWeight::SEMIBOLD),
+            BlockKind::Code(_) | BlockKind::Raw => (13., 21., TEXT_2, FontWeight::NORMAL),
+            BlockKind::Todo(true) => (15., 26., MUTED, FontWeight::NORMAL),
+            BlockKind::Todo(false) | BlockKind::Bullet | BlockKind::Numbered => (15., 26., TEXT, FontWeight::NORMAL),
+            BlockKind::Paragraph | BlockKind::Quote => (15., 26., TEXT_2, FontWeight::NORMAL),
         };
         let mut base = base;
         base.weight = weight;
@@ -994,7 +1134,7 @@ impl PageEditor {
             .child(text)
             .child(overlay);
 
-        let gutter = |content: gpui::AnyElement| div().flex_none().w(px(22.)).h(px(line_px)).flex().items_center().child(content);
+        let gutter = |content: gpui::AnyElement| div().flex_none().w(px(28.)).h(px(line_px)).flex().items_center().child(content);
         let indent = px(24. * b.indent as f32);
         let row = div().flex().items_start().pl(indent);
         match &b.kind {
@@ -1012,14 +1152,14 @@ impl PageEditor {
                 let checked = *checked;
                 let box_ = div()
                     .id(("todo", ix))
-                    .size(px(16.))
+                    .size(px(17.))
                     .rounded(px(4.))
                     .flex()
                     .items_center()
                     .justify_center()
                     .cursor(CursorStyle::PointingHand)
-                    .when(checked, |d| d.bg(rgb(ACCENT)).text_color(rgb(SURFACE)).text_size(px(11.)).child("✓"))
-                    .when(!checked, |d| d.border_1().border_color(rgb(MUTED)))
+                    .when(checked, |d| d.bg(rgb(ACCENT)).child(crate::ui::widgets::icon("check", 12., SURFACE)))
+                    .when(!checked, |d| d.border_1().border_color(rgb(MUTED)).hover(|s| s.border_color(rgb(TEXT_2))))
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |this, _, _, cx| {
@@ -1031,30 +1171,62 @@ impl PageEditor {
                 row.child(gutter(box_.into_any_element())).child(text_box).into_any_element()
             }
             BlockKind::Quote => row.child(div().flex_1().border_l_2().border_color(rgb(BORDER)).pl_3().child(text_box)).into_any_element(),
-            BlockKind::Code(lang) if !self.doc.is_plain() => div()
-                .flex()
-                .flex_col()
-                .rounded(px(8.))
-                .border_1()
-                .border_color(rgb(BORDER))
-                .bg(rgb(BG))
-                .when(!lang.is_empty(), |d| {
-                    d.child(
+            BlockKind::Code(lang) if !self.doc.is_plain() => {
+                let code = b.text.clone();
+                let copy_label = labels(self.lang).copy;
+                let code_label = labels(self.lang).code;
+                div()
+                    .flex()
+                    .flex_col()
+                    .rounded(px(8.))
+                    .border_1()
+                    .border_color(rgb(BORDER))
+                    .bg(rgb(BG))
+                    .child(
                         div()
+                            .flex()
+                            .items_center()
+                            .justify_between()
                             .px_3()
-                            .py_1()
-                            .text_size(px(11.))
+                            .py(px(6.))
+                            .text_size(px(12.))
                             .text_color(rgb(MUTED))
                             .border_b_1()
                             .border_color(rgb(BORDER))
-                            .child(SharedString::from(lang.clone())),
+                            .child(SharedString::from(if lang.is_empty() { code_label.to_string() } else { lang.clone() }))
+                            .child(
+                                div()
+                                    .id(("code-copy", ix))
+                                    .cursor(CursorStyle::PointingHand)
+                                    .hover(|s| s.text_color(rgb(TEXT)))
+                                    .child(copy_label)
+                                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                    .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(code.clone()))),
+                            ),
                     )
-                })
-                .child(div().flex().px_3().py_2().child(text_box))
-                .into_any_element(),
+                    .child(div().flex().px(px(14.)).py(px(10.)).child(text_box))
+                    .into_any_element()
+            }
             BlockKind::Raw if !self.doc.is_plain() => {
                 div().flex().rounded(px(6.)).bg(rgb(RAISED)).px_3().py_2().child(text_box).into_any_element()
             }
+            BlockKind::Paragraph if !self.doc.is_plain() => match image_ref(&b.text).and_then(|(_, src)| self.image_path(src)) {
+                Some(path) => div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(row.child(text_box))
+                    .child(
+                        img(path)
+                            .max_w(px(680.))
+                            .max_h(px(460.))
+                            .object_fit(ObjectFit::Contain)
+                            .rounded(px(8.))
+                            .with_fallback(|| div().text_color(rgb(MUTED)).child("⚠").into_any_element()),
+                    )
+                    .into_any_element(),
+                None => row.child(text_box).into_any_element(),
+            },
             _ => row.child(text_box).into_any_element(),
         }
     }
@@ -1249,6 +1421,7 @@ impl Render for PageEditor {
             .on_action(cx.listener(Self::bold))
             .on_action(cx.listener(Self::italic))
             .on_action(cx.listener(Self::strike))
+            .on_action(cx.listener(Self::underline))
             .on_action(cx.listener(Self::heading1))
             .on_action(cx.listener(Self::heading2))
             .on_action(cx.listener(Self::heading3))
@@ -1269,7 +1442,7 @@ impl Render for PageEditor {
                     .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
                     .children(blocks)
                     // Clicking below the last block puts the cursor at the end.
-                    .child(div().min_h(px(160.)).flex_1()),
+                    .child(div().min_h(px(40.)).flex_1()),
             )
             .children(self.render_suggestions(cx))
     }
@@ -1392,3 +1565,8 @@ impl EntityInputHandler for PageEditor {
 #[cfg(test)]
 #[path = "editor_tests.rs"]
 mod tests;
+
+/// HTML on the system clipboard, if any (GPUI only reads plain text).
+fn clipboard_html() -> Option<String> {
+    arboard::Clipboard::new().ok()?.get().html().ok()
+}

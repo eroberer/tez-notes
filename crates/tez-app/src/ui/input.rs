@@ -5,7 +5,7 @@
 use std::ops::Range;
 
 use gpui::{
-    actions, div, fill, point, prelude::*, px, rgb, size, App, Bounds, ClipboardItem, Context, CursorStyle, Element, ElementId,
+    actions, div, fill, point, prelude::*, px, size, App, Bounds, ClipboardItem, Context, CursorStyle, Element, ElementId,
     ElementInputHandler, Entity, EntityInputHandler, EventEmitter, FocusHandle, Focusable, GlobalElementId, KeyBinding,
     LayoutId, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent, PaintQuad, Pixels, Point, ShapedLine, SharedString,
     Style, TextRun, UTF16Selection, UnderlineStyle, Window,
@@ -16,7 +16,7 @@ use crate::theme::*;
 
 actions!(
     text_input,
-    [Backspace, Delete, Left, Right, SelectLeft, SelectRight, SelectAll, Home, End, Paste, Cut, Copy, Submit, SubmitBack, Cancel]
+    [Backspace, Delete, Left, Right, SelectLeft, SelectRight, SelectAll, Home, End, Paste, Cut, Copy, Submit, SubmitBack, SubmitAlt, Cancel, Up, Down]
 );
 
 const CONTEXT: &str = "TextInput";
@@ -38,7 +38,10 @@ pub fn bind_keys(cx: &mut App) {
         KeyBinding::new("end", End, c),
         KeyBinding::new("enter", Submit, c),
         KeyBinding::new("shift-enter", SubmitBack, c),
+        KeyBinding::new("secondary-enter", SubmitAlt, c),
         KeyBinding::new("escape", Cancel, c),
+        KeyBinding::new("up", Up, c),
+        KeyBinding::new("down", Down, c),
     ]);
 }
 
@@ -47,7 +50,11 @@ pub enum InputEvent {
     Changed,
     /// Enter; `back` with Shift.
     Submit { back: bool },
+    /// Ctrl+Enter.
+    SubmitAlt,
     Cancel,
+    /// Up (-1) or Down (+1) arrow, for lists under the field.
+    Nav(i32),
 }
 
 pub struct TextInput {
@@ -60,6 +67,9 @@ pub struct TextInput {
     last_layout: Option<ShapedLine>,
     last_bounds: Option<Bounds<Pixels>>,
     is_selecting: bool,
+    text_size: Pixels,
+    bold: bool,
+    max_chars: Option<usize>,
 }
 
 impl EventEmitter<InputEvent> for TextInput {}
@@ -76,6 +86,61 @@ impl TextInput {
             last_layout: None,
             last_bounds: None,
             is_selecting: false,
+            text_size: px(13.),
+            bold: false,
+            max_chars: None,
+        }
+    }
+
+    /// Font size of the text (default 13 px).
+    pub fn with_size(mut self, size: f32) -> Self {
+        self.text_size = px(size);
+        self
+    }
+
+    pub fn with_bold(mut self) -> Self {
+        self.bold = true;
+        self
+    }
+
+    /// Longest text the field accepts, in characters.
+    pub fn with_max_chars(mut self, n: usize) -> Self {
+        self.max_chars = Some(n);
+        self
+    }
+
+    pub fn with_text(mut self, text: impl Into<SharedString>) -> Self {
+        self.content = text.into();
+        self.selected_range = self.content.len()..self.content.len();
+        self
+    }
+
+    pub fn focus(&self, window: &mut Window) {
+        window.focus(&self.focus_handle);
+    }
+
+    pub fn is_focused(&self, window: &Window) -> bool {
+        self.focus_handle.is_focused(window)
+    }
+
+    /// Select all text (e.g. when a rename starts).
+    pub fn select_all_text(&mut self, cx: &mut Context<Self>) {
+        self.selected_range = 0..self.content.len();
+        self.selection_reversed = false;
+        cx.notify();
+    }
+
+    /// Cut the text to `max_chars` after a change.
+    fn enforce_limit(&mut self) {
+        if let Some(n) = self.max_chars {
+            if let Some((ix, _)) = self.content.char_indices().nth(n) {
+                self.content = self.content[..ix].to_string().into();
+                let len = self.content.len();
+                self.selected_range = self.selected_range.start.min(len)..self.selected_range.end.min(len);
+                if let Some(m) = self.marked_range.as_mut() {
+                    *m = m.start.min(len)..m.end.min(len);
+                }
+            }
         }
     }
 
@@ -152,8 +217,20 @@ impl TextInput {
         cx.emit(InputEvent::Submit { back: true });
     }
 
+    fn submit_alt(&mut self, _: &SubmitAlt, _: &mut Window, cx: &mut Context<Self>) {
+        cx.emit(InputEvent::SubmitAlt);
+    }
+
     fn cancel(&mut self, _: &Cancel, _: &mut Window, cx: &mut Context<Self>) {
         cx.emit(InputEvent::Cancel);
+    }
+
+    fn up(&mut self, _: &Up, _: &mut Window, cx: &mut Context<Self>) {
+        cx.emit(InputEvent::Nav(-1));
+    }
+
+    fn down(&mut self, _: &Down, _: &mut Window, cx: &mut Context<Self>) {
+        cx.emit(InputEvent::Nav(1));
     }
 
     fn on_mouse_down(&mut self, event: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
@@ -322,6 +399,7 @@ impl EntityInputHandler for TextInput {
         self.content = (self.content[0..range.start].to_owned() + new_text + &self.content[range.end..]).into();
         self.selected_range = range.start + new_text.len()..range.start + new_text.len();
         self.marked_range.take();
+        self.enforce_limit();
         cx.emit(InputEvent::Changed);
         cx.notify();
     }
@@ -345,6 +423,7 @@ impl EntityInputHandler for TextInput {
             .as_ref()
             .map(|r| utf16_to_utf8(new_text, r.start) + range.start..utf16_to_utf8(new_text, r.end) + range.start)
             .unwrap_or_else(|| range.start + new_text.len()..range.start + new_text.len());
+        self.enforce_limit();
         cx.emit(InputEvent::Changed);
         cx.notify();
     }
@@ -428,7 +507,10 @@ impl Element for TextElement {
         let content = input.content.clone();
         let selected_range = input.selected_range.clone();
         let cursor = input.cursor_offset();
-        let style = window.text_style();
+        let mut style = window.text_style();
+        if input.bold {
+            style.font_weight = gpui::FontWeight::BOLD;
+        }
 
         let (display_text, text_color) =
             if content.is_empty() { (input.placeholder.clone(), rgb(MUTED).into()) } else { (content, style.color) };
@@ -470,7 +552,7 @@ impl Element for TextElement {
                         point(bounds.left() + line.x_for_index(selected_range.start), bounds.top()),
                         point(bounds.left() + line.x_for_index(selected_range.end), bounds.bottom()),
                     ),
-                    gpui::rgba(SELECTION),
+                    rgba(SELECTION),
                 )),
                 None,
             )
@@ -529,15 +611,19 @@ impl Render for TextInput {
             .on_action(cx.listener(Self::copy))
             .on_action(cx.listener(Self::submit))
             .on_action(cx.listener(Self::submit_back))
+            .on_action(cx.listener(Self::submit_alt))
             .on_action(cx.listener(Self::cancel))
+            .on_action(cx.listener(Self::up))
+            .on_action(cx.listener(Self::down))
             .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
             .on_mouse_up(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_up_out(MouseButton::Left, cx.listener(Self::on_mouse_up))
             .on_mouse_move(cx.listener(Self::on_mouse_move))
             .text_color(rgb(TEXT))
-            .text_size(px(13.))
-            .line_height(px(20.))
-            .child(div().w_full().h(px(20.)).child(TextElement { input: cx.entity() }))
+            .text_size(self.text_size)
+            .line_height(self.text_size * 1.5)
+            .overflow_hidden()
+            .child(div().w_full().h(self.text_size * 1.5).child(TextElement { input: cx.entity() }))
     }
 }
 

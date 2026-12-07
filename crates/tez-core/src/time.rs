@@ -47,6 +47,45 @@ pub fn local_date_stamp(ms: Millis) -> String {
     }
 }
 
+/// A moment in the computer's local time zone, for showing and entering
+/// alarm times.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct LocalTime {
+    pub year: i32,
+    pub month: u32,
+    pub day: u32,
+    pub hour: u32,
+    pub minute: u32,
+}
+
+pub fn to_local(ms: Millis) -> LocalTime {
+    use chrono::{Datelike, Local, TimeZone, Timelike};
+    match Local.timestamp_millis_opt(ms).earliest() {
+        Some(t) => LocalTime { year: t.year(), month: t.month(), day: t.day(), hour: t.hour(), minute: t.minute() },
+        None => {
+            let (y, m, d) = utc_date(ms);
+            LocalTime { year: y as i32, month: m, day: d, hour: 0, minute: 0 }
+        }
+    }
+}
+
+/// The timestamp of a local date and time; `None` if it doesn't exist.
+pub fn from_local(t: LocalTime) -> Option<Millis> {
+    use chrono::{Local, NaiveDate, TimeZone};
+    let naive = NaiveDate::from_ymd_opt(t.year, t.month, t.day)?.and_hms_opt(t.hour, t.minute, 0)?;
+    Local.from_local_datetime(&naive).earliest().map(|d| d.timestamp_millis())
+}
+
+/// Start and end (exclusive) of the local day that contains `ms`.
+pub fn local_day_bounds(ms: Millis) -> (Millis, Millis) {
+    let t = to_local(ms);
+    let start = from_local(LocalTime { hour: 0, minute: 0, ..t }).unwrap_or(ms - ms.rem_euclid(DAY));
+    // The next day's midnight; DST days can be 23 or 25 hours.
+    let next = to_local(start + DAY + 2 * HOUR);
+    let end = from_local(LocalTime { hour: 0, minute: 0, ..next }).unwrap_or(start + DAY);
+    (start, end)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -57,6 +96,19 @@ mod tests {
         // 2026-12-07T00:00:00Z
         assert_eq!(utc_date(1_796_601_600_000), (2026, 12, 7));
         assert_eq!(date_stamp(951_782_400_000), "2000-02-29");
+    }
+
+    #[test]
+    fn local_round_trip_and_day_bounds() {
+        let ms = 1_796_601_600_000 + 15 * HOUR + 30 * MINUTE;
+        let t = to_local(ms);
+        assert_eq!(from_local(t), Some(ms - ms % MINUTE));
+        let (a, b) = local_day_bounds(ms);
+        assert!(a <= ms && ms < b);
+        assert_eq!(to_local(a).hour, 0);
+        assert_eq!(to_local(a).minute, 0);
+        assert!(b - a >= 23 * HOUR && b - a <= 25 * HOUR);
+        assert_eq!(from_local(LocalTime { year: 2026, month: 2, day: 30, hour: 0, minute: 0 }), None);
     }
 
     #[test]

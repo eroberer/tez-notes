@@ -1,7 +1,7 @@
 # Builds Tez for Windows (x64) and macOS (Apple Silicon) and publishes
 # the zipped apps to a GitHub Release when a version tag is pushed.
 #
-#   git tag v0.1.0 && git push origin v0.1.0
+#   git tag v1.0.23 && git push origin v1.0.23
 
 name: Release
 
@@ -45,6 +45,9 @@ jobs:
         with:
           key: ${{ matrix.target }}
 
+      - name: Test
+        run: cargo test --release --locked --workspace --target ${{ matrix.target }}
+
       - name: Build
         run: cargo build --release --locked --target ${{ matrix.target }}
 
@@ -68,6 +71,8 @@ jobs:
           Copy-Item "target/${{ matrix.target }}/release/${{ env.APP_NAME }}.exe" "dist/$name/"
           Copy-Item README.md "dist/$name/"
           if (Test-Path LICENSE) { Copy-Item LICENSE "dist/$name/" }
+          New-Item -ItemType Directory -Path "dist/$name/fonts" | Out-Null
+          Copy-Item crates/tez-app/assets/fonts/*.txt "dist/$name/fonts/"
           Compress-Archive -Path "dist/$name/*" -DestinationPath "dist/$name.zip"
           (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower() + "  $name.zip" | Out-File -Encoding ascii "dist/$name.zip.sha256"
 
@@ -86,7 +91,9 @@ jobs:
           APP="dist/Tez.app"
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
           cp "target/${{ matrix.target }}/release/${APP_NAME}" "$APP/Contents/MacOS/${APP_NAME}"
-          if [ -f assets/icon.icns ]; then cp assets/icon.icns "$APP/Contents/Resources/icon.icns"; fi
+          cp crates/tez-app/assets/icon/tez.icns "$APP/Contents/Resources/icon.icns"
+          mkdir -p "$APP/Contents/Resources/fonts"
+          cp crates/tez-app/assets/fonts/*.txt "$APP/Contents/Resources/fonts/"
           cat > "$APP/Contents/Info.plist" <<PLIST
           <?xml version="1.0" encoding="UTF-8"?>
           <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">

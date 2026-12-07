@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/logo.svg" width="96" height="96" alt="Tez logo">
+  <img src="docs/favicon-192.png" width="96" height="96" alt="Tez logo">
 </p>
 
 <h1 align="center"><em>tez.</em></h1>
@@ -10,8 +10,8 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/YOUR-USERNAME/tez/releases/latest"><b>Download</b></a> ·
-  <a href="https://YOUR-USERNAME.github.io/tez/">Website</a> ·
+  <a href="https://github.com/eroberer/tez-notes/releases/latest"><b>Download</b></a> ·
+  <a href="https://eroberer.github.io/tez-notes/">Website</a> ·
   <a href="#building-from-source">Build from source</a>
 </p>
 
@@ -60,7 +60,7 @@ Tez takes the opposite approach:
 
 ## Download
 
-Get the latest version from the [Releases page](https://github.com/YOUR-USERNAME/tez/releases/latest).
+Get the latest version from the [Releases page](https://github.com/eroberer/tez-notes/releases/latest).
 
 | Platform | File |
 | --- | --- |
@@ -92,8 +92,8 @@ Requirements:
 - **macOS:** Xcode (it provides the Metal shader compiler). With only the command line tools, add `--features tez-app/runtime-shaders` to the cargo command; shaders are then compiled when the app starts.
 
 ```sh
-git clone https://github.com/YOUR-USERNAME/tez.git
-cd tez
+git clone https://github.com/eroberer/tez-notes.git
+cd tez-notes
 cargo run --release
 ```
 
@@ -102,8 +102,8 @@ cargo run --release
 Releases are built automatically by GitHub Actions. Pushing a version tag builds both platforms and attaches the zip files to a new release:
 
 ```sh
-git tag v0.1.0
-git push origin v0.1.0
+git tag v1.0.23
+git push origin v1.0.23
 ```
 
 See [`.github/workflows/release.yml`](.github/workflows/release.yml).

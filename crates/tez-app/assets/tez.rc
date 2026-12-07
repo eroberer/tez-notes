@@ -1,0 +1,2 @@
+// Windows resources. GPUI uses icon 1 for the window and taskbar.
+1 ICON "icon/tez.ico"

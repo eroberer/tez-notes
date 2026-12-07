@@ -10,6 +10,7 @@ pub mod error;
 pub mod import;
 pub mod model;
 pub mod paths;
+pub mod relocate;
 pub mod seed;
 pub mod store;
 pub mod time;

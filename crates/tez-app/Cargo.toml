@@ -15,6 +15,8 @@ tez-core.workspace = true
 tez-text.workspace = true
 gpui.workspace = true
 unicode-segmentation = "1"
+# HTML on the clipboard (copy for Outlook/Word, paste from them); GPUI only does text and images.
+arboard = { version = "3.7", default-features = false }
 
 [features]
 # Compile Metal shaders at startup instead of at build time. Only needed on
@@ -24,3 +26,9 @@ runtime-shaders = ["gpui/runtime_shaders"]
 
 [dev-dependencies]
 gpui = { workspace = true, features = ["test-support"] }
+
+[build-dependencies]
+embed-resource = "3.0.12"
+
+[target."cfg(windows)".dependencies]
+tauri-winrt-notification = "0.8.1"

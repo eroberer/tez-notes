@@ -1,0 +1,4 @@
+# Link the C runtime statically into tez.exe so it runs on Windows machines
+# without the Visual C++ Redistributable (common on locked-down work PCs).
+[target.x86_64-pc-windows-msvc]
+rustflags = ["-C", "target-feature=+crt-static"]

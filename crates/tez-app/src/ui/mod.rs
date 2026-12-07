@@ -1,5 +1,11 @@
 pub mod board;
+pub mod card;
 pub mod editor;
 pub mod input;
+pub mod lists;
+pub mod overlays;
 pub mod page;
+pub mod palette;
 pub mod sidebar;
+pub mod titlebar;
+pub mod widgets;

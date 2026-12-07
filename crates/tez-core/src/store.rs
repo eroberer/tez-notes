@@ -337,8 +337,9 @@ impl Store {
     pub fn page_suggestions(&self, prefix: &str, limit: usize) -> Result<Vec<PageSummary>> {
         let needle = fold(prefix.trim());
         let mut stmt = self.conn.prepare(
-            "SELECT id, notebook_id, title, pinned, position FROM pages \
-             WHERE deleted_at IS NULL ORDER BY updated_at DESC",
+            "SELECT p.id, p.notebook_id, p.title, p.pinned, p.position FROM pages p \
+             JOIN notebooks n ON n.id = p.notebook_id \
+             WHERE p.deleted_at IS NULL AND n.deleted_at IS NULL ORDER BY p.updated_at DESC",
         )?;
         let rows = stmt.query_map([], |r| {
             Ok(PageSummary {
@@ -669,6 +670,15 @@ impl Store {
         Ok(self.conn.last_insert_rowid())
     }
 
+    /// Forget an attachment; returns its stored file name so the caller can
+    /// delete the file.
+    pub fn remove_attachment(&self, id: Id) -> Result<Option<String>> {
+        let stored: Option<String> =
+            self.conn.query_row("SELECT stored_name FROM attachments WHERE id = ?1", [id], |r| r.get(0)).optional()?;
+        self.conn.execute("DELETE FROM attachments WHERE id = ?1", [id])?;
+        Ok(stored)
+    }
+
     pub fn attachments(&self, page_id: Id) -> Result<Vec<Attachment>> {
         let mut stmt = self.conn.prepare(
             "SELECT id, file_name, stored_name, size FROM attachments WHERE page_id = ?1 ORDER BY created_at",
@@ -706,10 +716,16 @@ impl Store {
         let mut hits = Vec::with_capacity(refs.len());
         for (kind, id) in refs {
             if kind == "page" {
+                if !self.page_visible(id)? {
+                    continue;
+                }
                 if let Ok(p) = self.page(id) {
                     hits.push(SearchHit { kind: HitKind::Page, id, title: p.title, snippet: matching_line(&p.body, &first_word) });
                 }
             } else if let Ok(c) = self.card(id) {
+                if c.archived_at.is_some() || self.card_place(id).is_err() {
+                    continue;
+                }
                 hits.push(SearchHit {
                     kind: HitKind::Card,
                     id,
@@ -719,6 +735,144 @@ impl Store {
             }
         }
         Ok(hits)
+    }
+
+    /// A page exists, isn't in the trash and neither is its notebook.
+    fn page_visible(&self, id: Id) -> Result<bool> {
+        Ok(self
+            .conn
+            .query_row(
+                "SELECT 1 FROM pages p JOIN notebooks n ON n.id = p.notebook_id \
+                 WHERE p.id = ?1 AND p.deleted_at IS NULL AND n.deleted_at IS NULL",
+                [id],
+                |_| Ok(()),
+            )
+            .optional()?
+            .is_some())
+    }
+
+    // ---------- views ----------
+
+    /// Board, column and their names for a card on a board that isn't in the trash.
+    pub fn card_place(&self, card_id: Id) -> Result<CardPlace> {
+        self.conn
+            .query_row(
+                "SELECT b.id, b.name, col.id, col.name FROM cards c JOIN columns col ON col.id = c.column_id \
+                 JOIN boards b ON b.id = col.board_id WHERE c.id = ?1 AND b.deleted_at IS NULL",
+                [card_id],
+                |r| Ok(CardPlace { board_id: r.get(0)?, board_name: r.get(1)?, column_id: r.get(2)?, column_name: r.get(3)? }),
+            )
+            .optional()?
+            .ok_or(Error::NotFound)
+    }
+
+    /// Cards on a board, archived ones excluded.
+    pub fn board_card_count(&self, board_id: Id) -> Result<usize> {
+        let n: i64 = self.conn.query_row(
+            "SELECT COUNT(*) FROM cards c JOIN columns col ON col.id = c.column_id \
+             WHERE col.board_id = ?1 AND c.archived_at IS NULL",
+            [board_id],
+            |r| r.get(0),
+        )?;
+        Ok(n as usize)
+    }
+
+    /// Cards with an alarm in `[from, to)` that nobody has dealt with, on
+    /// boards that aren't in the trash. For the Today list.
+    pub fn alarms_between(&self, from: Millis, to: Millis) -> Result<Vec<Card>> {
+        let sql = format!(
+            "SELECT {CARD_COLUMNS} FROM cards c \
+             JOIN columns col ON col.id = c.column_id JOIN boards b ON b.id = col.board_id \
+             WHERE c.alarm_at >= ?1 AND c.alarm_at < ?2 AND c.alarm_ack_at IS NULL \
+               AND c.archived_at IS NULL AND b.deleted_at IS NULL \
+             ORDER BY c.alarm_at"
+        );
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map([from, to], card_from_row)?.collect::<rusqlite::Result<Vec<_>>>()?;
+        Ok(rows)
+    }
+
+    // ---------- trash ----------
+
+    /// Everything in the trash, newest first. Pages of a trashed notebook are
+    /// listed under the notebook, not one by one.
+    pub fn trash(&self) -> Result<Vec<TrashItem>> {
+        let mut items = Vec::new();
+        let mut stmt = self.conn.prepare("SELECT id, name, deleted_at FROM notebooks WHERE deleted_at IS NOT NULL")?;
+        for r in stmt.query_map([], |r| Ok((r.get::<_, Id>(0)?, r.get::<_, String>(1)?, r.get::<_, Millis>(2)?)))? {
+            let (id, title, at) = r?;
+            items.push(TrashItem { kind: TrashKind::Notebook, id, title, parent: String::new(), deleted_at: at });
+        }
+        let mut stmt = self.conn.prepare(
+            "SELECT p.id, p.title, n.name, p.deleted_at FROM pages p JOIN notebooks n ON n.id = p.notebook_id \
+             WHERE p.deleted_at IS NOT NULL AND n.deleted_at IS NULL",
+        )?;
+        for r in stmt.query_map([], |r| {
+            Ok((r.get::<_, Id>(0)?, r.get::<_, String>(1)?, r.get::<_, String>(2)?, r.get::<_, Millis>(3)?))
+        })? {
+            let (id, title, parent, at) = r?;
+            items.push(TrashItem { kind: TrashKind::Page, id, title, parent, deleted_at: at });
+        }
+        let mut stmt = self.conn.prepare("SELECT id, name, deleted_at FROM boards WHERE deleted_at IS NOT NULL")?;
+        for r in stmt.query_map([], |r| Ok((r.get::<_, Id>(0)?, r.get::<_, String>(1)?, r.get::<_, Millis>(2)?)))? {
+            let (id, title, at) = r?;
+            items.push(TrashItem { kind: TrashKind::Board, id, title, parent: String::new(), deleted_at: at });
+        }
+        items.sort_by_key(|i| std::cmp::Reverse(i.deleted_at));
+        Ok(items)
+    }
+
+    pub fn restore_notebook(&self, id: Id) -> Result<()> {
+        self.conn.execute("UPDATE notebooks SET deleted_at = NULL WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    pub fn restore_board(&self, id: Id) -> Result<()> {
+        self.conn.execute("UPDATE boards SET deleted_at = NULL WHERE id = ?1", [id])?;
+        Ok(())
+    }
+
+    /// Restore any trashed item.
+    pub fn restore(&mut self, kind: TrashKind, id: Id) -> Result<()> {
+        match kind {
+            TrashKind::Notebook => self.restore_notebook(id),
+            TrashKind::Page => self.restore_page(id),
+            TrashKind::Board => self.restore_board(id),
+        }
+    }
+
+    /// Remove a trashed item for good.
+    pub fn delete_forever(&self, kind: TrashKind, id: Id) -> Result<()> {
+        match kind {
+            TrashKind::Notebook => {
+                self.conn.execute(
+                    "DELETE FROM search_index WHERE kind = 'page' AND ref_id IN (SELECT id FROM pages WHERE notebook_id = ?1)",
+                    [id],
+                )?;
+                self.conn.execute("DELETE FROM notebooks WHERE id = ?1 AND deleted_at IS NOT NULL", [id])?;
+            }
+            TrashKind::Page => {
+                self.conn.execute("DELETE FROM pages WHERE id = ?1 AND deleted_at IS NOT NULL", [id])?;
+            }
+            TrashKind::Board => {
+                self.conn.execute(
+                    "DELETE FROM search_index WHERE kind = 'card' AND ref_id IN \
+                     (SELECT c.id FROM cards c JOIN columns col ON col.id = c.column_id WHERE col.board_id = ?1)",
+                    [id],
+                )?;
+                self.conn.execute("DELETE FROM boards WHERE id = ?1 AND deleted_at IS NOT NULL", [id])?;
+            }
+        }
+        Ok(())
+    }
+
+    /// Remove everything in the trash for good.
+    pub fn empty_trash(&self) -> Result<usize> {
+        let items = self.trash()?;
+        for it in &items {
+            self.delete_forever(it.kind, it.id)?;
+        }
+        Ok(items.len())
     }
 
     /// Recently edited pages, for an empty Ctrl+P.
@@ -915,5 +1069,58 @@ mod tests {
     fn empty_names_are_rejected() {
         let s = Store::open_in_memory().unwrap();
         assert!(matches!(s.create_notebook("   "), Err(Error::EmptyName)));
+    }
+
+    #[test]
+    fn trash_lists_restores_and_deletes() {
+        let (mut s, nb) = store_with_notebook();
+        let p = s.create_page(nb, "Silinecek", PageKind::Rich, "metin").unwrap();
+        let b = s.create_board("Pano").unwrap();
+        s.trash_page(p).unwrap();
+        s.trash_board(b).unwrap();
+        let t = s.trash().unwrap();
+        assert_eq!(t.len(), 2);
+        assert!(t.iter().any(|i| i.kind == TrashKind::Page && i.parent == "İş"));
+        s.restore(TrashKind::Page, p).unwrap();
+        assert_eq!(s.search("metin", 10).unwrap().len(), 1);
+        s.delete_forever(TrashKind::Board, b).unwrap();
+        assert!(s.trash().unwrap().is_empty());
+        assert!(s.boards().unwrap().is_empty());
+    }
+
+    #[test]
+    fn trashed_notebook_hides_its_pages_from_search() {
+        let (mut s, nb) = store_with_notebook();
+        s.create_page(nb, "Gizli", PageKind::Rich, "aranan").unwrap();
+        s.trash_notebook(nb).unwrap();
+        assert!(s.search("aranan", 10).unwrap().is_empty());
+        assert!(s.recent_pages(10).unwrap().is_empty());
+        assert_eq!(s.empty_trash().unwrap(), 1);
+    }
+
+    #[test]
+    fn card_place_count_and_today() {
+        let mut s = Store::open_in_memory().unwrap();
+        let b = s.create_board("Pano").unwrap();
+        let cols = s.columns(b).unwrap();
+        let c = s.create_card(cols[1].id, "Kart").unwrap();
+        s.create_card(cols[0].id, "Diğer").unwrap();
+        let place = s.card_place(c).unwrap();
+        assert_eq!((place.board_name.as_str(), place.column_name.as_str()), ("Pano", "In Progress"));
+        assert_eq!(s.board_card_count(b).unwrap(), 2);
+        s.set_alarm(c, Some(5_000)).unwrap();
+        assert_eq!(s.alarms_between(0, 10_000).unwrap().len(), 1);
+        assert!(s.alarms_between(6_000, 10_000).unwrap().is_empty());
+        s.archive_card(c).unwrap();
+        assert_eq!(s.board_card_count(b).unwrap(), 1);
+    }
+
+    #[test]
+    fn attachments_can_be_removed() {
+        let (mut s, nb) = store_with_notebook();
+        let p = s.create_page(nb, "Ek", PageKind::Rich, "").unwrap();
+        let a = s.add_attachment(p, "a.pdf", "1-a.pdf", 10).unwrap();
+        assert_eq!(s.remove_attachment(a).unwrap().as_deref(), Some("1-a.pdf"));
+        assert!(s.attachments(p).unwrap().is_empty());
     }
 }

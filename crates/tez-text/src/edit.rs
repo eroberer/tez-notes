@@ -617,6 +617,38 @@ impl Doc {
         self.normalize();
     }
 
+    /// Turn the selected blocks into one code block, or code blocks back
+    /// into paragraphs.
+    pub fn toggle_code_block(&mut self, now: i64) {
+        if self.plain {
+            return;
+        }
+        let (s, e) = self.selection();
+        self.begin(EditGroup::Other, now);
+        if (s.block..=e.block).all(|ix| matches!(self.blocks[ix].kind, BlockKind::Code(_))) {
+            for b in &mut self.blocks[s.block..=e.block] {
+                b.kind = BlockKind::Paragraph;
+            }
+            self.normalize();
+            return;
+        }
+        let mut text = String::new();
+        let mut starts = Vec::new();
+        for (i, b) in self.blocks[s.block..=e.block].iter().enumerate() {
+            if i > 0 {
+                text.push('\n');
+            }
+            starts.push(text.len());
+            text.push_str(&b.text);
+        }
+        let map = |p: Pos| Pos::new(s.block, starts[p.block - s.block] + p.offset);
+        let (anchor, head) = (map(self.anchor), map(self.head));
+        self.blocks.drain(s.block + 1..=e.block);
+        self.blocks[s.block] = Block::new(BlockKind::Code(String::new()), text);
+        self.anchor = anchor;
+        self.head = head;
+    }
+
     /// Check or uncheck a to-do item.
     pub fn toggle_todo(&mut self, block: usize, now: i64) {
         if let BlockKind::Todo(done) = self.blocks[block].kind {
@@ -629,24 +661,30 @@ impl Doc {
     /// it is already wrapped. With no selection, inserts the pair and puts
     /// the cursor between.
     pub fn toggle_wrap(&mut self, marker: &str, now: i64) {
+        self.toggle_wrap_pair(marker, marker, now);
+    }
+
+    /// Like `toggle_wrap` with different opening and closing markers
+    /// (`<u>`/`</u>`, `[[`/`]]`).
+    pub fn toggle_wrap_pair(&mut self, open: &str, close: &str, now: i64) {
         let (s, e) = self.selection();
         if s.block != e.block || self.blocks[s.block].kind.is_literal() {
             return;
         }
         self.begin(EditGroup::Other, now);
         let text = &mut self.blocks[s.block].text;
-        let m = marker.len();
-        let wrapped = s.offset >= m && text[..s.offset].ends_with(marker) && text[e.offset..].starts_with(marker);
+        let (o, c) = (open.len(), close.len());
+        let wrapped = s.offset >= o && text[..s.offset].ends_with(open) && text[e.offset..].starts_with(close);
         if wrapped && s != e {
-            text.replace_range(e.offset..e.offset + m, "");
-            text.replace_range(s.offset - m..s.offset, "");
-            self.anchor = Pos::new(s.block, s.offset - m);
-            self.head = Pos::new(s.block, e.offset - m);
+            text.replace_range(e.offset..e.offset + c, "");
+            text.replace_range(s.offset - o..s.offset, "");
+            self.anchor = Pos::new(s.block, s.offset - o);
+            self.head = Pos::new(s.block, e.offset - o);
         } else {
-            text.insert_str(e.offset, marker);
-            text.insert_str(s.offset, marker);
-            self.anchor = Pos::new(s.block, s.offset + m);
-            self.head = Pos::new(s.block, e.offset + m);
+            text.insert_str(e.offset, close);
+            text.insert_str(s.offset, open);
+            self.anchor = Pos::new(s.block, s.offset + o);
+            self.head = Pos::new(s.block, e.offset + o);
         }
     }
 
@@ -1021,6 +1059,26 @@ mod tests {
         assert_eq!(d.markdown(), "a yy b yy\n\nyy\n");
         d.undo();
         assert_eq!(d.markdown(), "a x b x\n\nx\n");
+    }
+
+    #[test]
+    fn code_block_toggle() {
+        let mut d = doc("let a = 1;\n\nlet b = 2;\n\nafter\n");
+        d.set_cursor(Pos::new(0, 4));
+        d.select_to(Pos::new(1, 3));
+        d.toggle_code_block(0);
+        assert_eq!(d.markdown(), "```\nlet a = 1;\nlet b = 2;\n```\n\nafter\n");
+        assert_eq!(d.selection(), (Pos::new(0, 4), Pos::new(0, 14)));
+        d.toggle_code_block(0);
+        assert_eq!(d.block(0).kind, BlockKind::Paragraph);
+        d.undo();
+        d.undo();
+        assert_eq!(d.markdown(), "let a = 1;\n\nlet b = 2;\n\nafter\n");
+        // An empty line becomes an empty code block to type into.
+        let mut d = doc("");
+        d.toggle_code_block(0);
+        typed(&mut d, "x");
+        assert_eq!(d.markdown(), "```\nx\n```\n");
     }
 
     #[test]

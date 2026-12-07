@@ -79,6 +79,23 @@ pub fn link_context(text: &str, range: Range<usize>, max: usize) -> String {
     s
 }
 
+/// A block that is only an image: `![alt](src)`. Returns (alt, src).
+pub fn image_ref(text: &str) -> Option<(&str, &str)> {
+    let t = text.trim();
+    let rest = t.strip_prefix("![")?;
+    let close = rest.find("](")?;
+    let (alt, src) = (&rest[..close], &rest[close + 2..]);
+    let src = src.strip_suffix(')')?;
+    (!src.is_empty() && !src.contains(['(', ')', '\n']) && !alt.contains('\n')).then_some((alt, src.trim()))
+}
+
+/// Markdown for an image: brackets in the alt text and spaces in the path
+/// are escaped so the line parses back.
+pub fn image_markdown(alt: &str, src: &str) -> String {
+    let alt: String = alt.chars().filter(|c| !matches!(c, '[' | ']' | '\n')).collect();
+    format!("![{alt}]({})", src.replace(' ', "%20"))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -119,5 +136,17 @@ mod tests {
         let c = link_context(&t, l.range.clone(), 60);
         assert!(c.contains("[[Hedef]]"));
         assert!(c.starts_with('…') && c.ends_with('…'));
+    }
+
+    #[test]
+    fn images() {
+        assert_eq!(image_ref("![Ekran](attachments/1-a.png)"), Some(("Ekran", "attachments/1-a.png")));
+        assert_eq!(image_ref("  ![](x.png) "), Some(("", "x.png")));
+        assert_eq!(image_ref("metin ![a](x.png)"), None);
+        assert_eq!(image_ref("![a](x.png) sonra"), None);
+        assert_eq!(image_ref("![a]()"), None);
+        let md = image_markdown("a [b]", "attachments/1 x.png");
+        assert_eq!(md, "![a b](attachments/1%20x.png)");
+        assert!(image_ref(&md).is_some());
     }
 }

@@ -10,7 +10,7 @@ use tez_core::{DataDirs, Id, Store};
 use tez_text::PageKind;
 
 use super::PageEditor;
-use crate::app::{Selection, TezApp};
+use crate::app::{TezApp, View};
 
 struct Fixture {
     app: Entity<TezApp>,
@@ -26,7 +26,7 @@ fn setup<'a>(cx: &'a mut TestAppContext, pages: &[(&str, PageKind, &str)]) -> (F
     let nb = store.create_notebook("Test").unwrap();
     let ids: Vec<Id> = pages.iter().map(|(t, k, b)| store.create_page(nb, t, *k, b).unwrap()).collect();
     let dirs = DataDirs::under(&std::env::temp_dir().join("tez-editor-test"));
-    let (app, cx) = cx.add_window_view(|_, cx| TezApp::new(store, dirs, Lang::En, cx));
+    let (app, cx) = cx.add_window_view(|window, cx| TezApp::new(store, dirs, Lang::En, false, window, cx));
     let fx = Fixture { app, pages: ids };
     open(&fx, cx, 0);
     (fx, cx)
@@ -36,7 +36,7 @@ fn setup<'a>(cx: &'a mut TestAppContext, pages: &[(&str, PageKind, &str)]) -> (F
 fn open(fx: &Fixture, cx: &mut VisualTestContext, ix: usize) {
     let id = fx.pages[ix];
     fx.app.update_in(cx, |app, window, cx| {
-        app.select(Selection::Page(id), cx);
+        app.show(View::Page(id), cx);
         let ed = app.editor.clone().unwrap();
         window.focus(&ed.focus_handle(cx));
     });

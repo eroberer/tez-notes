@@ -4,10 +4,10 @@ members = ["crates/tez-text", "crates/tez-core", "crates/tez-app"]
 default-members = ["crates/tez-app"]
 
 [workspace.package]
-version = "0.1.0"
+version = "1.0.23"
 edition = "2021"
 rust-version = "1.89"
-repository = "https://github.com/YOUR-USERNAME/tez"
+repository = "https://github.com/eroberer/tez-notes"
 
 [workspace.dependencies]
 tez-text = { path = "crates/tez-text" }

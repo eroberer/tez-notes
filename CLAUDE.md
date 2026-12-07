@@ -11,7 +11,7 @@ the short version for working on the code.
 ## Layout
 
 ```
-crates/tez-text   dependency-free helpers (Turkish fold/sort, [[links]], ordering keys, drop rules). Fully unit-tested.
+crates/tez-text   dependency-free helpers (Turkish fold/sort, [[links]], ordering keys, drop rules, Markdown blocks/editing, HTML in/out, code highlighting). Fully unit-tested.
 crates/tez-core   data layer: SQLite schema + migrations, Store API, search, alarms, backups, first-run seed. No UI code.
 crates/tez-app    GPUI desktop app (binary name: tez). UI only; all data access goes through tez_core::Store.
 docs/             product page (GitHub Pages) + screenshots
@@ -62,10 +62,19 @@ The workspace builds, tests pass and clippy is clean (checked on macOS arm64, Ru
 
 Block editor (phase 2): `tez_text::blocks` (Markdown ↔ blocks, unknown Markdown kept as `Raw`), `tez_text::edit::Doc` (all editing rules, undo/redo, paste-as-Markdown, `[[` query), `tez_text::find`, `tez_text::inline` (styles for display; markers stay visible, dimmed). `tez-app/src/ui/editor.rs` draws blocks with `StyledText` + a `canvas` overlay for caret/selection and handles keys, mouse, IME, autosave (500 ms, flushed on page switch and quit), `[[` suggestions, Ctrl+F find/replace. Headless tests can't check pixel positions (test platform has no text shaping): up/down, Home/End and mouse hit-testing are only checked by hand.
 
+Phase 3 (UI to the screen designs): custom title bar with tabs, sidebar (Today/Overdue, pins, collapse, inline rename), page toolbar and ⋯ menu, board with drag-and-drop and archive drawer, card window (Save = Ctrl+Enter), Ctrl+P palette, Today/Overdue/Trash/Settings screens, in-app alarms checked every 10 s (+ Windows toast via `notify.rs`), missed-alarms dialog.
+
+- Settings can move the database / attachments / backups (`tez_core::relocate`); the choice lives in `locations.txt` in the OS config folder (`tez_core::paths::locations_file`), or in `TEZ_DATA_DIR` when that env var is set (use it for testing; never point tests at `Documents/tez`).
+- Themes: `theme.rs` constants are the dark palette; `theme::rgb`/`rgba` map them to the light palette when it is on. A new color constant needs its light value in `theme::light`. UI files must use `theme::rgb`, not `gpui::rgb`.
+- Images: a paragraph that is only `![alt](src)` shows the image. `attachments/<name>` resolves to the attachments folder wherever it is. Pasted/dropped/picked images are stored as page attachments.
+- Clipboard HTML goes through `arboard` (GPUI has text and images only): paste uses `tez_text::from_html` (Word lists, styles, tables) when `has_formatting`; "Copy for Outlook/Word" writes HTML with images as `data:` URLs.
+- Code blocks: `tez_text::highlight` (hand-written lexer, no tree-sitter, keeps tez-text dependency-free).
+- Fonts are bundled (`assets/fonts`, OFL; license texts ship in the release zips): Inter (UI), JetBrains Mono NL (code; no ligatures so the caret stays inside `->`), Newsreader italic (logo). App icon: `assets/icon` (`render.swift` regenerates it); `build.rs` embeds `tez.ico` into tez.exe (GPUI loads icon resource 1).
+- `.cargo/config.toml` links the MSVC C runtime statically (`+crt-static`) so tez.exe runs without the VC++ Redistributable. The release workflow runs `cargo test --workspace` before building.
+- Windows-only code (toast, icon resource) is not compiled on macOS: check it with the release workflow (`workflow_dispatch`).
+
 ## Next steps
 
-1. Editor follow-ups: formatting toolbar, page title rename in place, underline, images, code highlighting (tree-sitter), paste from Word/Outlook as HTML, copy as HTML.
-2. Card detail window (title edit in place, alarm, description, linked pages), drag-and-drop between columns (`Store::move_card`), archive drawer.
-3. Alarm timer (`Store::next_alarm_at`) + Windows toast; missed-alarms dialog on launch.
-4. Ctrl+P palette (`Store::search`, `recent_pages`), tabs, settings screen, export/restore UI, file drop (`tez_core::import`).
-5. Light theme, i18n polish, bundled fonts (Inter, Newsreader for the logo), app icon (.ico/.icns).
+1. Check on Windows: toast shows (under PowerShell's name, since the portable exe has no AppUserModelID), exe/taskbar icon, HTML paste from Word/Outlook and "Copy for Outlook/Word".
+2. PDF export (v1.x).
+3. Card archive from the board (context menu) if wanted; images: resize handles / web images are not loaded (no network).

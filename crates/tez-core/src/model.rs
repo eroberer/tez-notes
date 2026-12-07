@@ -102,6 +102,33 @@ pub struct Attachment {
     pub size: i64,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TrashKind {
+    Notebook,
+    Page,
+    Board,
+}
+
+/// Something in the trash.
+#[derive(Debug, Clone, PartialEq)]
+pub struct TrashItem {
+    pub kind: TrashKind,
+    pub id: Id,
+    pub title: String,
+    /// Notebook name for pages; empty otherwise.
+    pub parent: String,
+    pub deleted_at: Millis,
+}
+
+/// Where a card lives.
+#[derive(Debug, Clone, PartialEq)]
+pub struct CardPlace {
+    pub board_id: Id,
+    pub board_name: String,
+    pub column_id: Id,
+    pub column_name: String,
+}
+
 /// Sort helper: pinned items first in Turkish alphabetical order, the rest in
 /// their saved (drag-and-drop) order.
 pub fn sort_pinned_first<T>(items: &mut [T], pinned: impl Fn(&T) -> bool, name: impl Fn(&T) -> &str, position: impl Fn(&T) -> &str) {
