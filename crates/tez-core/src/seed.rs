@@ -90,7 +90,7 @@ pub fn seed_first_run(store: &mut Store, lang: Lang) -> Result<bool> {
     store.link_card_page(alarm, welcome)?;
     store.create_card(cols[2].id, t.card_done)?;
 
-    store.set_setting("theme", "dark")?;
+    store.set_setting("theme", "light")?;
     store.set_setting("lang", lang.code())?;
     store.set_setting("seeded", "1")?;
     Ok(true)
@@ -108,7 +108,7 @@ mod tests {
         assert_eq!(s.notebooks().unwrap().len(), 1);
         assert_eq!(s.boards().unwrap().len(), 1);
         assert_eq!(s.due_alarms(now_ms()).unwrap().len(), 1);
-        assert_eq!(s.setting("theme").unwrap().as_deref(), Some("dark"));
+        assert_eq!(s.setting("theme").unwrap().as_deref(), Some("light"));
         // Welcome page links to the shortcuts page.
         let nb = s.notebooks().unwrap()[0].id;
         let keys = s.pages(nb).unwrap().into_iter().find(|p| p.title == "Kısayollar").unwrap();

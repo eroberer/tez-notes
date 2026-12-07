@@ -133,7 +133,7 @@ pub struct TezApp {
     pub show_backlinks: bool,
     /// Where the page's title, text and attachments were drawn; clicks
     /// outside it put the caret in the text.
-    pub page_content_bounds: std::rc::Rc<std::cell::Cell<Option<gpui::Bounds<Pixels>>>>,
+    pub page_extras_bounds: std::rc::Rc<std::cell::Cell<Option<gpui::Bounds<Pixels>>>>,
     pub notebooks_open: bool,
     pub boards_open: bool,
     /// Notebooks showing all their pages instead of the first few.
@@ -159,7 +159,7 @@ impl TezApp {
             .and_then(|nbs| nbs.first().and_then(|nb| store.pages(nb.id).ok()))
             .and_then(|pages| pages.first().map(|p| View::Page(p.id)))
             .unwrap_or(View::Today);
-        theme::set_light(store.setting("theme").ok().flatten().as_deref() == Some("light"));
+        theme::set_light(store.setting("theme").ok().flatten().as_deref() != Some("dark"));
         // Unsaved text is written when the app quits.
         let quit_sub = cx.on_app_quit(|this: &mut Self, cx| {
             this.flush_editor(cx);
@@ -197,7 +197,7 @@ impl TezApp {
             palette: None,
             card: None,
             show_backlinks: true,
-            page_content_bounds: Default::default(),
+            page_extras_bounds: Default::default(),
             notebooks_open: true,
             boards_open: true,
             expanded: HashSet::new(),
@@ -409,6 +409,9 @@ impl TezApp {
             }
             _ => {}
         });
+        // An opened page is ready for typing: caret at the end of the text.
+        editor.update(cx, |e, _| e.caret_to_end());
+        self.focus_next = Some(editor.focus_handle(cx));
         self.editor = Some(editor);
         self.page_title = Some(title);
         self._page_subs = vec![editor_sub, title_sub];

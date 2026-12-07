@@ -198,6 +198,8 @@ pub struct PageEditor {
     layouts: Rc<RefCell<Vec<Option<TextLayout>>>>,
     /// Where the cursor was drawn, for the suggestion popup.
     cursor_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
+    /// Where the editor was drawn: clicks inside it are its own.
+    root_bounds: Rc<Cell<Option<Bounds<Pixels>>>>,
     /// Scroll the cursor into view on the next frame.
     autoscroll: Rc<Cell<bool>>,
     scroll: ScrollHandle,
@@ -235,6 +237,7 @@ impl PageEditor {
             focus: cx.focus_handle(),
             layouts: Rc::default(),
             cursor_bounds: Rc::default(),
+            root_bounds: Rc::default(),
             autoscroll: Rc::default(),
             scroll: ScrollHandle::new(),
             marked: None,
@@ -256,24 +259,32 @@ impl PageEditor {
     /// A click on the empty page around the text: the caret goes to the end
     /// of the nearest line, or to the end of the page below the last line.
     pub fn click_blank(&mut self, pt: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
-        let (top, bottom) = {
-            let layouts = self.layouts.borrow();
-            let mut it = layouts.iter().flatten();
-            let top = it.next().map(|l| l.bounds().top());
-            let bottom = layouts.iter().flatten().last().map(|l| l.bounds().bottom());
-            (top, bottom)
-        };
-        let (Some(top), Some(bottom)) = (top, bottom) else { return };
+        if self.root_bounds.get().is_some_and(|b| b.contains(&pt)) {
+            return;
+        }
+        let Some(top) = self.layouts.borrow().iter().flatten().next().map(|l| l.bounds().top()) else { return };
         if pt.y < top {
             return;
         }
-        let p = if pt.y > bottom { self.doc.doc_end() } else { self.pos_for_point(pt) };
+        let p = self.point_or_end(pt);
         window.focus(&self.focus);
         self.doc.set_cursor(p);
         self.goal_x = None;
         self.marked = None;
         self.refresh_link_query(cx);
         cx.notify();
+    }
+
+    /// The text position under `pt`; below the last line, the end of the page.
+    fn point_or_end(&self, pt: Point<Pixels>) -> Pos {
+        let bottom = self.layouts.borrow().iter().flatten().last().map(|l| l.bounds().bottom());
+        if bottom.is_some_and(|b| pt.y > b) { self.doc.doc_end() } else { self.pos_for_point(pt) }
+    }
+
+    /// The caret at the end of the page, ready for typing (when a page opens).
+    pub fn caret_to_end(&mut self) {
+        self.doc.set_cursor(self.doc.doc_end());
+        self.goal_x = None;
     }
 
     pub fn set_code_lang(&mut self, lang: String) {
@@ -971,7 +982,7 @@ impl PageEditor {
 
     fn on_mouse_down(&mut self, ev: &MouseDownEvent, window: &mut Window, cx: &mut Context<Self>) {
         window.focus(&self.focus);
-        let p = self.pos_for_point(ev.position);
+        let p = self.point_or_end(ev.position);
         self.goal_x = None;
 
         // A click on a [[page link]] opens the page, unless the caret is
@@ -1605,8 +1616,11 @@ impl Render for PageEditor {
         }
 
         let plain = self.doc.is_plain();
+        let root_bounds = self.root_bounds.clone();
         div()
+            .relative()
             .size_full()
+            .child(canvas(move |b, _, _| root_bounds.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full())
             .flex()
             .flex_col()
             .key_context(CONTEXT)

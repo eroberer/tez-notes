@@ -41,8 +41,8 @@ On macOS without full Xcode (command line tools only, so no `metal` compiler) ad
 - No encryption (BitLocker covers it). No OneNote import (paste must work instead). No line-to-card conversion.
 - Default data folder: Documents/tez/{notes/tez.db, attachments, backups}. Warn if Documents is synced (OneDrive/iCloud).
 - Backups: daily zip (keep 14) + "export everything" zip use the same format; restore always saves a safety backup first.
-- First run: dark theme, sample notebook (2 pages), sample board, one overdue sample card.
-- UI copy: no explanatory helper text; screens should explain themselves. Orange (#FF6A3D) only for small accents; primary buttons are light-on-dark (dark theme).
+- First run: light theme (dark is in Settings), sample notebook (2 pages), sample board, one overdue sample card.
+- UI copy: no explanatory helper text; screens should explain themselves. Orange (#FF6A3D) only for small accents; primary buttons are dark-on-light (light theme) and light-on-dark (dark theme).
 - Interface languages: Turkish and English.
 
 ## Code conventions
@@ -78,7 +78,7 @@ Phase 3 (UI to the screen designs): custom title bar with tabs, sidebar (Today/O
 - Images: a paragraph that is only `![alt](src)` shows the image. `attachments/<name>` resolves to the attachments folder wherever it is. Pasted/dropped/picked images are stored as page attachments.
 - Clipboard HTML goes through `arboard` (GPUI has text and images only): paste uses `tez_text::from_html` (Word lists, styles, tables) when `has_formatting`; "Copy for Outlook/Word" writes HTML with images as `data:` URLs.
 - Code blocks: `tez_text::highlight` (hand-written lexer, no tree-sitter, keeps tez-text dependency-free). The block header names the language and opens a picker (`highlight::LANGUAGES`); the last pick is the `code_lang` setting.
-- Page links `[[Title]]` are drawn as a shaded chip (web links `[label](url)` stay underlined). A click opens the page (a missing page is created in the same notebook); with the caret already inside the link, the click edits it. Clicks on the empty page around the text put the caret at the nearest line end, or the end of the page.
+- Page links `[[Title]]` are drawn as a shaded chip (web links `[label](url)` stay underlined). A click opens the page (a missing page is created in the same notebook); with the caret already inside the link, the click edits it. Clicks on the empty page around the text (anywhere but linked cards and attachments) put the caret at the nearest line end, or the end of the page below the last line. Opening a page focuses the editor with the caret at the end of the text (a new untitled page focuses the title instead).
 - Fonts are bundled (`assets/fonts`, OFL; license texts ship in the release zips): Inter (UI), JetBrains Mono NL (code; no ligatures so the caret stays inside `->`), Newsreader italic (logo). App icon: `assets/icon` (`render.swift` regenerates it); `build.rs` embeds `tez.ico` into tez.exe (GPUI loads icon resource 1).
 - `.cargo/config.toml` links the MSVC C runtime statically (`+crt-static`) so tez.exe runs without the VC++ Redistributable. The release workflow runs `cargo test --workspace` before building.
 - Windows-only code (toast, icon resource) is not compiled on macOS: check it with the release workflow (`workflow_dispatch`).

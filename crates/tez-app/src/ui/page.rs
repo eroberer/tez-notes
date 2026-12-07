@@ -270,23 +270,29 @@ pub fn render(app: &TezApp, id: Id, window: &mut Window, cx: &mut Context<TezApp
 
     let breadcrumb = format!("{} / {} · {}", notebook, page.title, fmt::day_month_long(t, page.updated_at));
 
-    let content_bounds = app.page_content_bounds.clone();
-    let content = div()
+    // Linked cards and attachments keep their clicks; the rest of the page
+    // sends them to the text.
+    let extras_bounds = app.page_extras_bounds.clone();
+    let extras = div()
         .relative()
+        .flex()
+        .flex_col()
+        .gap_4()
+        .child({
+            let cell = extras_bounds.clone();
+            cell.set(None);
+            canvas(move |b, _, _| cell.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full()
+        });
+    let content = div()
         .w_full()
         .max_w(px(760.))
-        .child({
-            let cell = content_bounds.clone();
-            canvas(move |b, _, _| cell.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full()
-        })
         .flex()
         .flex_col()
         .gap_4()
         .child(div().text_size(px(13.)).text_color(rgb(MUTED)).child(breadcrumb))
         .children(app.page_title.clone().map(|ti| div().w_full().child(ti)))
         .child(body)
-        .children(linked)
-        .when(has_tiles, |d| {
+        .child(extras.children(linked).when(has_tiles, |d| {
             d.child(div().h(px(1.)).bg(rgb(BORDER)).mt_2())
                 .child(
                     div()
@@ -299,7 +305,7 @@ pub fn render(app: &TezApp, id: Id, window: &mut Window, cx: &mut Context<TezApp
                         .child(format!("{} · {}", t.attachments, tiles.len())),
                 )
                 .child(div().flex().flex_wrap().gap_3().children(tiles))
-        });
+        }));
 
     let main = div().flex_1().min_w_0().flex().flex_col().child(toolbar).child(
         div()
@@ -315,7 +321,7 @@ pub fn render(app: &TezApp, id: Id, window: &mut Window, cx: &mut Context<TezApp
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
-                    if content_bounds.get().is_some_and(|b| b.contains(&ev.position)) {
+                    if extras_bounds.get().is_some_and(|b| b.contains(&ev.position)) {
                         return;
                     }
                     if let Some(e) = this.editor.clone() {
