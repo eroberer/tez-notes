@@ -333,7 +333,6 @@ impl PageEditor {
         };
         let list = div()
             .id("lang-menu")
-            .mt(px(22.))
             .w(px(200.))
             .p_1()
             .rounded(px(8.))
@@ -372,7 +371,8 @@ impl PageEditor {
                             .on_click(cx.listener(move |this, _, window, cx| this.pick_lang(i, window, cx)))
                     })),
             );
-        Some(deferred(anchored().snap_to_window().child(list)).with_priority(1))
+        // Just under the language name; kept inside the window.
+        Some(deferred(anchored().offset(point(px(0.), px(22.))).snap_to_window_with_margin(px(8.)).child(list)).with_priority(1))
     }
 
     pub fn set_attachments_dir(&mut self, dir: PathBuf) {
