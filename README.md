@@ -43,7 +43,7 @@ Tez was made with one kind of machine in mind: the work computer behind a strict
 - Block editor: headings, lists, to-dos, quotes, code blocks with syntax highlighting, images
 - Markdown shortcuts (`#`, `-`, `[]`, `**`)
 - Paste from OneNote, Word and Outlook with formatting kept
-- Link pages with `[[` and see every page that links back
+- Link pages with `[[`, click a link to open that page, and see every page that links back
 - Find and replace in a page (`Ctrl+F`)
 
 <img src="docs/screenshots/board.png" alt="A kanban board in Tez" width="900">

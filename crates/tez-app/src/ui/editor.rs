@@ -215,6 +215,8 @@ pub struct PageEditor {
     /// Where `attachments/...` image paths point.
     attachments_dir: PathBuf,
     lang_menu: Option<LangMenu>,
+    /// The mouse is over a `[[page link]]` (pointer cursor).
+    hover_link: bool,
     /// Language for new code blocks (the last one picked).
     code_lang: String,
 }
@@ -246,8 +248,32 @@ impl PageEditor {
             find: None,
             attachments_dir: PathBuf::new(),
             lang_menu: None,
+            hover_link: false,
             code_lang: String::new(),
         }
+    }
+
+    /// A click on the empty page around the text: the caret goes to the end
+    /// of the nearest line, or to the end of the page below the last line.
+    pub fn click_blank(&mut self, pt: Point<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
+        let (top, bottom) = {
+            let layouts = self.layouts.borrow();
+            let mut it = layouts.iter().flatten();
+            let top = it.next().map(|l| l.bounds().top());
+            let bottom = layouts.iter().flatten().last().map(|l| l.bounds().bottom());
+            (top, bottom)
+        };
+        let (Some(top), Some(bottom)) = (top, bottom) else { return };
+        if pt.y < top {
+            return;
+        }
+        let p = if pt.y > bottom { self.doc.doc_end() } else { self.pos_for_point(pt) };
+        window.focus(&self.focus);
+        self.doc.set_cursor(p);
+        self.goal_x = None;
+        self.marked = None;
+        self.refresh_link_query(cx);
+        cx.notify();
     }
 
     pub fn set_code_lang(&mut self, lang: String) {
@@ -948,11 +974,16 @@ impl PageEditor {
         let p = self.pos_for_point(ev.position);
         self.goal_x = None;
 
-        if ev.modifiers.secondary() && ev.click_count == 1 {
-            let text = &self.doc.block(p.block).text;
-            if let Some(l) = parse_wiki_links(text).into_iter().find(|l| l.range.start < p.offset && p.offset < l.range.end) {
-                cx.emit(EditorEvent::OpenLink(l.target));
-                return;
+        // A click on a [[page link]] opens the page, unless the caret is
+        // already inside that link (then the click edits it, like Shift+click).
+        if ev.click_count == 1 && !ev.modifiers.shift {
+            if let Some(l) = self.link_at(p) {
+                let editing = self.doc.head.block == p.block && l.range.contains(&self.doc.head.offset) && !self.doc.has_selection();
+                if !editing || ev.modifiers.secondary() {
+                    self.hover_link = false;
+                    cx.emit(EditorEvent::OpenLink(l.target));
+                    return;
+                }
             }
         }
 
@@ -977,7 +1008,20 @@ impl PageEditor {
         cx.notify();
     }
 
+    /// The `[[page link]]` under `p`, if any (strictly inside it).
+    fn link_at(&self, p: Pos) -> Option<tez_text::WikiLink> {
+        let text = &self.doc.block(p.block).text;
+        parse_wiki_links(text).into_iter().find(|l| l.range.start < p.offset && p.offset < l.range.end)
+    }
+
     fn on_mouse_move(&mut self, ev: &MouseMoveEvent, _: &mut Window, cx: &mut Context<Self>) {
+        if ev.pressed_button.is_none() && !self.layouts.borrow().is_empty() {
+            let over = self.link_at(self.pos_for_point(ev.position)).is_some();
+            if over != self.hover_link {
+                self.hover_link = over;
+                cx.notify();
+            }
+        }
         if self.selecting && ev.pressed_button == Some(MouseButton::Left) {
             let p = self.pos_for_point(ev.position);
             if p != self.doc.head {
@@ -1116,6 +1160,10 @@ impl PageEditor {
             _ => Vec::new(),
         };
 
+        // `[[page links]]`, brackets included, get one shaded chip.
+        let wiki: Vec<Range<usize>> = if literal { Vec::new() } else { parse_wiki_links(text).into_iter().map(|l| l.range).collect() };
+        let in_wiki = |p: usize| wiki.iter().any(|r| r.start <= p && p < r.end);
+
         // All places where some style changes.
         let mut cuts: Vec<usize> = vec![0, text.len()];
         cuts.extend(styles.iter().map(|(r, _)| r.start));
@@ -1168,12 +1216,24 @@ impl PageEditor {
             }
             if s.marker {
                 c = rgb(MARKER).into();
-            } else if s.wiki_link || s.link {
+            } else if s.wiki_link {
+                // Page links look like a tag, not like a web address.
+                c = rgb(ACCENT_TEXT).into();
+                f.weight = FontWeight::MEDIUM;
+            } else if s.link {
                 c = rgb(ACCENT_TEXT).into();
             } else if s.code {
                 c = rgb(TEXT).into();
             }
-            let mut bg = if s.highlight { Some(rgb(HIGHLIGHT).into()) } else if s.code { Some(rgb(RAISED).into()) } else { None };
+            let mut bg = if s.highlight {
+                Some(rgb(HIGHLIGHT).into())
+            } else if s.code {
+                Some(rgb(RAISED).into())
+            } else if s.wiki_link || (s.marker && in_wiki(start)) {
+                Some(rgb(TINT).into())
+            } else {
+                None
+            };
             let is_current = current.as_ref().is_some_and(|r| r.start <= start && end <= r.end);
             if is_current {
                 bg = Some(rgb(ACCENT).into());
@@ -1599,7 +1659,7 @@ impl Render for PageEditor {
                     .flex_1()
                     .flex()
                     .flex_col()
-                    .cursor(CursorStyle::IBeam)
+                    .cursor(if self.hover_link { CursorStyle::PointingHand } else { CursorStyle::IBeam })
                     .when(plain, |d| d.font_family(MONO_FONT))
                     .on_mouse_down(MouseButton::Left, cx.listener(Self::on_mouse_down))
                     .on_mouse_move(cx.listener(Self::on_mouse_move))

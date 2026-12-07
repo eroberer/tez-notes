@@ -387,7 +387,7 @@ pub fn render(app: &TezApp, window: &mut Window, cx: &mut Context<TezApp>) -> Op
             .text_color(rgb(TEXT))
             .cursor(CursorStyle::PointingHand)
             .hover(|s| s.bg(rgb(SELECTED)))
-            .child(icon("link", 15., TEXT_2))
+            .child(icon("page-link", 15., TEXT_2))
             .child(t.link_page)
             .on_click(cx.listener(|this, _, window, cx| this.start_link_search(window, cx)))
             .into_any_element(),

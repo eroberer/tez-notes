@@ -131,6 +131,9 @@ pub struct TezApp {
     pub palette: Option<Palette>,
     pub card: Option<CardDetail>,
     pub show_backlinks: bool,
+    /// Where the page's title, text and attachments were drawn; clicks
+    /// outside it put the caret in the text.
+    pub page_content_bounds: std::rc::Rc<std::cell::Cell<Option<gpui::Bounds<Pixels>>>>,
     pub notebooks_open: bool,
     pub boards_open: bool,
     /// Notebooks showing all their pages instead of the first few.
@@ -142,7 +145,7 @@ pub struct TezApp {
     /// Alarms that went off while the app was closed.
     pub missed: Vec<Id>,
     /// Focus this on the next frame (entities created outside a window call).
-    focus_next: Option<FocusHandle>,
+    pub focus_next: Option<FocusHandle>,
     _quit_sub: Subscription,
     _alarm_task: Task<()>,
 }
@@ -194,6 +197,7 @@ impl TezApp {
             palette: None,
             card: None,
             show_backlinks: true,
+            page_content_bounds: Default::default(),
             notebooks_open: true,
             boards_open: true,
             expanded: HashSet::new(),
@@ -207,6 +211,8 @@ impl TezApp {
         };
         app.focus_next = Some(app.focus.clone());
         app.show(first, cx);
+        #[cfg(debug_assertions)]
+        app.screenshot_view(window, cx);
         app
     }
 
@@ -366,7 +372,17 @@ impl TezApp {
                 this.run(cx, |s| s.set_setting("code_lang", lang));
             }
             EditorEvent::OpenLink(title) => {
-                if let Ok(Some(target)) = this.store.page_id_by_title(title) {
+                // A link to a page that doesn't exist yet creates it next to
+                // this one, the way the link's name says.
+                let target = match this.store.page_id_by_title(title) {
+                    Ok(Some(id)) => Some(id),
+                    _ => {
+                        let from = editor.read(cx).page_id;
+                        let nb = this.store.page(from).map(|p| p.notebook_id).ok();
+                        nb.and_then(|nb| this.run(cx, |s| s.create_page(nb, title, PageKind::Rich, "")))
+                    }
+                };
+                if let Some(target) = target {
                     this.show(View::Page(target), cx);
                 }
             }
@@ -1086,6 +1102,61 @@ impl TezApp {
             cx.propagate();
         }
         cx.notify();
+    }
+}
+
+/// Debug builds only: `TEZ_SHOT=<view>` opens one of the website
+/// screenshot scenes on the demo data (`scripts/screenshots.sh`).
+#[cfg(debug_assertions)]
+impl TezApp {
+    fn screenshot_view(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let Ok(view) = std::env::var("TEZ_SHOT") else { return };
+        self.missed.clear();
+        cx.spawn_in(window, async move |this, cx| {
+            // Let the first frame settle (layouts, focus) before opening things.
+            cx.background_executor().timer(std::time::Duration::from_millis(800)).await;
+            let _ = this.update_in(cx, |app, window, cx| {
+                let board = app.store.boards().unwrap_or_default().into_iter().find(|b| b.name.starts_with("Uygulama")).map(|b| b.id);
+                let page = app.store.page_id_by_title("Hızlı not uygulaması").ok().flatten();
+                let (Some(board), Some(page)) = (board, page) else { return };
+                match view.as_str() {
+                    "board" | "card" | "board-add" => {
+                        app.show(View::Page(page), cx);
+                        app.open_in_new_tab(View::Board(board), cx);
+                        let first_col = app.store.columns(board).ok().and_then(|c| c.first().map(|c| c.id));
+                        if let Some(col) = first_col {
+                            if view == "card" {
+                                if let Some(c) = app.store.cards(col).ok().and_then(|c| c.first().map(|c| c.id)) {
+                                    app.open_card(c, window, cx);
+                                }
+                            } else if view == "board-add" {
+                                app.start_edit(EditTarget::NewCard(col), "", cx);
+                                if let Some(i) = app.editing(EditTarget::NewCard(col)) {
+                                    i.update(cx, |i, cx| i.set_text("Kullanıcı testleri", cx));
+                                }
+                            }
+                        }
+                    }
+                    "notes" | "menu" | "search" => {
+                        app.show(View::Page(page), cx);
+                        if view == "menu" {
+                            // Where the page's ⋯ button is: left of the 300 px backlinks panel.
+                            let x = window.viewport_size().width - px(358.);
+                            app.menu = Some(Menu { kind: MenuKind::Page(page), at: gpui::point(x, px(76.)), sub: Some(SubMenu::Export) });
+                        }
+                        if view == "search" {
+                            app.open_palette(window, cx);
+                            if let Some(p) = &app.palette {
+                                p.input.clone().update(cx, |i, cx| i.set_text("toplantı", cx));
+                            }
+                        }
+                    }
+                    _ => {}
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 }
 

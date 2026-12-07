@@ -2,14 +2,14 @@
 //! between and within columns, adding cards and columns in place, and the
 //! archive drawer. Clicking a card opens the card window (`ui::card`).
 
-use gpui::{div, prelude::*, px, Context, CursorStyle, Div, Render, SharedString, Window};
+use gpui::{div, prelude::*, px, Context, CursorStyle, Div, Focusable, Render, SharedString, Window};
 use tez_core::time::{local_day_bounds, now_ms};
 use tez_core::{Card, Id};
 
 use crate::app::{EditTarget, MenuKind, TezApp};
 use crate::i18n::fmt;
 use crate::theme::*;
-use crate::ui::widgets::{button, icon, icon_button, primary_button};
+use crate::ui::widgets::{button, icon, icon_button, primary_button, tip};
 
 /// What is being dragged: a card.
 #[derive(Clone)]
@@ -175,7 +175,45 @@ pub fn render(app: &TezApp, board_id: Id, _window: &mut Window, cx: &mut Context
         };
         let adder = match app.editing(EditTarget::NewCard(col_id)) {
             Some(input) => {
-                div().px_3().py(px(10.)).rounded(px(10.)).border_1().border_color(rgb(ACCENT)).bg(rgb(RAISED)).child(input).into_any_element()
+                let field = input.clone();
+                div()
+                    .pl_3()
+                    .pr(px(6.))
+                    .py(px(6.))
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .rounded(px(10.))
+                    .border_1()
+                    .border_color(rgb(ACCENT))
+                    .bg(rgb(RAISED))
+                    .child(div().flex_1().min_w_0().child(input))
+                    // Same as Enter: add the card and keep the field open for the next one.
+                    .child(
+                        div()
+                            .id(("add-card-save", col_id as u64))
+                            .flex_none()
+                            .size(px(28.))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .rounded(px(6.))
+                            .bg(rgb(TEXT))
+                            .cursor(CursorStyle::PointingHand)
+                            .hover(|s| s.opacity(0.85))
+                            .tooltip(tip(format!("{} (Enter)", t.save)))
+                            .child(icon("check", 15., SURFACE))
+                            .on_mouse_down(gpui::MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                let text = field.read(cx).text().trim().to_string();
+                                this.commit_edit(&text, cx);
+                                if this.editing(EditTarget::NewCard(col_id)).is_some() {
+                                    this.focus_next = Some(field.focus_handle(cx));
+                                }
+                                cx.notify();
+                            })),
+                    )
+                    .into_any_element()
             }
             None => div()
                 .id(("add-card", col_id as u64))

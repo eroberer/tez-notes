@@ -54,6 +54,15 @@ On macOS without full Xcode (command line tools only, so no `metal` compiler) ad
 - Keep `tez-text` free of dependencies so it always builds and tests offline.
 - GPUI is pinned (`gpui = "=0.2.2"`). It is pre-1.0; isolate GPUI-specific code in `tez-app/src/ui`.
 
+## Docs and screenshots stay in step with the app
+
+Any change to what the app looks like or does must be checked against the public docs, in the same change:
+
+- `docs/index.html` (website): English text in the HTML, Turkish in the `tr` table in its `<script>`; update both. The version number appears in both.
+- `README.md` (features, download, build steps, version in `git checkout v…` and the tag examples).
+- `docs/screenshots/*.png`: retake with `scripts/screenshots.sh [scene…]` (macOS, screen unlocked). It builds a debug app, fills a temp folder with `cargo run -p tez-core --example demo_data`, and opens each scene through the debug-only `TEZ_SHOT` hook (`TezApp::screenshot_view`). If the window size changes, update the `width`/`height` of the `<img>` tags.
+- Version bumps: `Cargo.toml` (workspace), README, `docs/index.html` (EN + TR), release.yml comment.
+
 ## Status
 
 Phase 1 (this commit): workspace, tez-text (tested), tez-core (schema, Store, search, links, alarms, archive, backup/restore, import decoding, seed), tez-app skeleton (sidebar, read-only page view with backlinks, board view with add card).
@@ -68,7 +77,8 @@ Phase 3 (UI to the screen designs): custom title bar with tabs, sidebar (Today/O
 - Themes: `theme.rs` constants are the dark palette; `theme::rgb`/`rgba` map them to the light palette when it is on. A new color constant needs its light value in `theme::light`. UI files must use `theme::rgb`, not `gpui::rgb`.
 - Images: a paragraph that is only `![alt](src)` shows the image. `attachments/<name>` resolves to the attachments folder wherever it is. Pasted/dropped/picked images are stored as page attachments.
 - Clipboard HTML goes through `arboard` (GPUI has text and images only): paste uses `tez_text::from_html` (Word lists, styles, tables) when `has_formatting`; "Copy for Outlook/Word" writes HTML with images as `data:` URLs.
-- Code blocks: `tez_text::highlight` (hand-written lexer, no tree-sitter, keeps tez-text dependency-free).
+- Code blocks: `tez_text::highlight` (hand-written lexer, no tree-sitter, keeps tez-text dependency-free). The block header names the language and opens a picker (`highlight::LANGUAGES`); the last pick is the `code_lang` setting.
+- Page links `[[Title]]` are drawn as a shaded chip (web links `[label](url)` stay underlined). A click opens the page (a missing page is created in the same notebook); with the caret already inside the link, the click edits it. Clicks on the empty page around the text put the caret at the nearest line end, or the end of the page.
 - Fonts are bundled (`assets/fonts`, OFL; license texts ship in the release zips): Inter (UI), JetBrains Mono NL (code; no ligatures so the caret stays inside `->`), Newsreader italic (logo). App icon: `assets/icon` (`render.swift` regenerates it); `build.rs` embeds `tez.ico` into tez.exe (GPUI loads icon resource 1).
 - `.cargo/config.toml` links the MSVC C runtime statically (`+crt-static`) so tez.exe runs without the VC++ Redistributable. The release workflow runs `cargo test --workspace` before building.
 - Windows-only code (toast, icon resource) is not compiled on macOS: check it with the release workflow (`workflow_dispatch`).

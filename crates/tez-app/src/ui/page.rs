@@ -1,7 +1,7 @@
 //! Page view: formatting toolbar, breadcrumb, title (editable in place), the
 //! block editor, linked cards, attachments and the backlinks panel.
 
-use gpui::{div, prelude::*, px, svg, Context, CursorStyle, HighlightStyle, MouseButton, SharedString, StyledText, Window};
+use gpui::{canvas, div, prelude::*, px, svg, Context, CursorStyle, HighlightStyle, MouseButton, MouseDownEvent, SharedString, StyledText, Window};
 use tez_core::time::now_ms;
 use tez_core::Id;
 use tez_text::parse_wiki_links;
@@ -105,7 +105,7 @@ pub fn render(app: &TezApp, id: Id, window: &mut Window, cx: &mut Context<TezApp
         .child(tool("tb-h1", "H1", t.heading1, Format::Heading1, cx))
         .child(tool("tb-h2", "H2", t.heading2, Format::Heading2, cx))
         .child(tool_icon("tb-todo", "check", t.todo, Format::Todo, cx))
-        .child(tool_icon("tb-link", "link", t.page_link, Format::Link, cx))
+        .child(tool_icon("tb-link", "page-link", t.page_link, Format::Link, cx))
         .child(tool_icon("tb-code", "code", t.code_block, Format::CodeBlock, cx))
         .child(
             icon_button("tb-image", "image", 16.)
@@ -145,7 +145,7 @@ pub fn render(app: &TezApp, id: Id, window: &mut Window, cx: &mut Context<TezApp
                 .text_color(rgb(if app.show_backlinks { TEXT } else { TEXT_2 }))
                 .cursor(CursorStyle::PointingHand)
                 .hover(|s| s.bg(rgb(SELECTED)))
-                .child(icon("link", 15., if app.show_backlinks { TEXT } else { TEXT_2 }))
+                .child(icon("page-link", 15., if app.show_backlinks { TEXT } else { TEXT_2 }))
                 .child(backlinks.len().to_string())
                 .tooltip(tip(t.linked_here))
                 .on_click(cx.listener(|this, _, _, cx| {
@@ -270,9 +270,15 @@ pub fn render(app: &TezApp, id: Id, window: &mut Window, cx: &mut Context<TezApp
 
     let breadcrumb = format!("{} / {} · {}", notebook, page.title, fmt::day_month_long(t, page.updated_at));
 
+    let content_bounds = app.page_content_bounds.clone();
     let content = div()
+        .relative()
         .w_full()
         .max_w(px(760.))
+        .child({
+            let cell = content_bounds.clone();
+            canvas(move |b, _, _| cell.set(Some(b)), |_, _, _, _| {}).absolute().top_0().left_0().size_full()
+        })
         .flex()
         .flex_col()
         .gap_4()
@@ -305,6 +311,18 @@ pub fn render(app: &TezApp, id: Id, window: &mut Window, cx: &mut Context<TezApp
             .px(px(56.))
             .pt(px(24.))
             .pb(px(80.))
+            // Clicks on the empty page around the content go to the text.
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(move |this, ev: &MouseDownEvent, window, cx| {
+                    if content_bounds.get().is_some_and(|b| b.contains(&ev.position)) {
+                        return;
+                    }
+                    if let Some(e) = this.editor.clone() {
+                        e.update(cx, |e, cx| e.click_blank(ev.position, window, cx));
+                    }
+                }),
+            )
             .child(content),
     );
 
@@ -321,7 +339,7 @@ pub fn render(app: &TezApp, id: Id, window: &mut Window, cx: &mut Context<TezApp
         .border_l_1()
         .border_color(rgb(BORDER))
         .overflow_y_scroll()
-        .child(div().flex().items_center().gap_2().text_size(px(13.5)).text_color(rgb(MUTED)).child(icon("link", 14., MUTED)).child(format!(
+        .child(div().flex().items_center().gap_2().text_size(px(13.5)).text_color(rgb(MUTED)).child(icon("page-link", 14., MUTED)).child(format!(
             "{} · {}",
             t.linked_here,
             backlinks.len()

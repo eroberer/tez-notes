@@ -9,6 +9,8 @@ use gpui::{AssetSource, Result, SharedString};
 pub struct Assets;
 
 const ICONS: &[(&str, &str)] = &[
+    // A page with an arrow into it: links between pages (not web links).
+    ("page-link", r##"<path d="M4 9V4a2 2 0 0 1 2-2h9l5 5v13a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2v-1"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/><path d="M2 15h10"/><path d="m9 12 3 3-3 3"/>"##),
     ("file", r##"<path d="M15 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7Z"/><path d="M14 2v4a2 2 0 0 0 2 2h4"/>"##),
     ("board", r##"<rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/>"##),
     ("notebook", r##"<rect width="16" height="18" x="4" y="3" rx="2"/><path d="M4 15h16"/>"##),
