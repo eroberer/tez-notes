@@ -87,17 +87,67 @@ All three can be changed in **Settings**. To move to a new computer, use **Setti
 
 ## Building from source
 
-Requirements:
+If you'd rather not run a downloaded `.exe`, or your IT team wants to build and check it themselves, you can build Tez from the source code. The result is the same program the release zips contain.
 
-- [Rust](https://rustup.rs/) 1.89 or newer (latest stable recommended)
-- **Windows:** Visual Studio Build Tools with the "Desktop development with C++" workload
-- **macOS:** Xcode (it provides the Metal shader compiler). With only the command line tools, add `--features tez-app/runtime-shaders` to the cargo command; shaders are then compiled when the app starts.
+### Windows
+
+1. Install **Visual Studio Build Tools** (free) and select the **Desktop development with C++** workload.
+2. Install **Rust** from [rustup.rs](https://rustup.rs/) (`rustup-init.exe`, default options). Rust 1.89 or newer is needed; the latest stable is recommended.
+3. Get the source code of a release: either download **Source code (zip)** from the [Releases page](https://github.com/eroberer/tez-notes/releases/latest) and unzip it, or use git:
+
+   ```powershell
+   git clone https://github.com/eroberer/tez-notes.git
+   cd tez-notes
+   git checkout v1.0.25
+   ```
+
+4. Build it from a terminal (PowerShell) in that folder:
+
+   ```powershell
+   cargo build --release
+   ```
+
+   The first build downloads the dependencies and takes a few minutes.
+
+5. The program is `target\release\tez.exe`. It is a single self-contained file (fonts and icons are built in, and the C runtime is linked statically), so you can copy it anywhere and run it.
+
+To run the tests as well:
+
+```powershell
+cargo test --release --workspace
+```
+
+### macOS (Apple Silicon)
+
+Install Xcode (it provides the Metal shader compiler) and Rust, then:
 
 ```sh
 git clone https://github.com/eroberer/tez-notes.git
 cd tez-notes
 cargo run --release
 ```
+
+With only the Xcode command line tools, add `--features tez-app/runtime-shaders` to the cargo command; shaders are then compiled when the app starts.
+
+### Building on a computer without internet
+
+Cargo downloads dependencies during the first build. To build on an offline machine, gather everything on a connected one first:
+
+1. On the connected computer, in the source folder:
+
+   ```sh
+   cargo vendor vendor >> .cargo/config.toml
+   ```
+
+   This copies every dependency into a `vendor` folder and tells Cargo to use it.
+
+2. Copy the whole source folder to the offline computer. Install Rust there with the standalone installer from [Other Rust installation methods](https://forge.rust-lang.org/infra/other-installation-methods.html) (the `.msi` for `x86_64-pc-windows-msvc`), plus Visual Studio Build Tools as above.
+
+3. Build without network access:
+
+   ```sh
+   cargo build --release --offline
+   ```
 
 ## Releases
 
@@ -114,10 +164,10 @@ See [`.github/workflows/release.yml`](.github/workflows/release.yml).
 
 | Layer | Choice |
 | --- | --- |
-| UI | Rust, GPUI, gpui-component |
-| Storage | SQLite (WAL mode) with FTS5 full-text search |
-| Text | ropey, tree-sitter |
-| Translations | Fluent |
+| UI | Rust, [GPUI](https://www.gpui.rs/) |
+| Storage | SQLite (WAL mode, bundled) with FTS5 full-text search |
+| Editor | Own Markdown block editor and code highlighter (`crates/tez-text`, no dependencies) |
+| Translations | Built-in English and Turkish tables |
 
 ## Contributing
 
