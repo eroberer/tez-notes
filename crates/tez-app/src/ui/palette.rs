@@ -4,7 +4,7 @@
 use std::time::Instant;
 
 use gpui::{
-    div, prelude::*, px, AnyElement, Context, CursorStyle, Entity, HighlightStyle, MouseButton, SharedString, StyledText, Subscription, Window,
+    div, prelude::*, px, AnyElement, Context, CursorStyle, Entity, HighlightStyle, MouseButton, ScrollHandle, SharedString, StyledText, Subscription, Window,
 };
 use tez_core::time::now_ms;
 use tez_core::{HitKind, Id};
@@ -52,7 +52,28 @@ pub struct Palette {
     /// Search words to highlight.
     pub query: String,
     pub elapsed_ms: f64,
+    /// The result list, so the keyboard selection can be scrolled into view.
+    pub scroll: ScrollHandle,
     _sub: Subscription,
+}
+
+impl Palette {
+    /// Keep the selected row visible. Group headers are rows too, so the
+    /// row index is the item index plus the headers up to it.
+    fn reveal_selected(&self) {
+        let mut headers = 0;
+        let mut last = None;
+        for item in &self.items[..=self.selected.min(self.items.len().saturating_sub(1))] {
+            let group = std::mem::discriminant(item);
+            if last != Some(group) {
+                headers += 1;
+                last = Some(group);
+            }
+        }
+        // The first item also brings its group header into view.
+        let row = if self.selected == 0 { 0 } else { self.selected + headers };
+        self.scroll.scroll_to_item(row);
+    }
 }
 
 impl TezApp {
@@ -76,6 +97,7 @@ impl TezApp {
                     let n = p.items.len();
                     if n > 0 {
                         p.selected = (p.selected as i32 + d).rem_euclid(n as i32) as usize;
+                        p.reveal_selected();
                     }
                 }
                 cx.notify();
@@ -87,7 +109,16 @@ impl TezApp {
                 this.focus_later(this.focus.clone(), cx);
             }
         });
-        self.palette = Some(Palette { input, filter: Filter::All, selected: 0, items: Vec::new(), query: String::new(), elapsed_ms: 0., _sub: sub });
+        self.palette = Some(Palette {
+            input,
+            filter: Filter::All,
+            selected: 0,
+            items: Vec::new(),
+            query: String::new(),
+            elapsed_ms: 0.,
+            scroll: ScrollHandle::new(),
+            _sub: sub,
+        });
         self.refresh_palette(cx);
     }
 
@@ -207,6 +238,9 @@ impl TezApp {
             p.items = items;
             p.query = q;
             p.elapsed_ms = elapsed;
+            if !p.items.is_empty() {
+                p.reveal_selected();
+            }
         }
         cx.notify();
     }
@@ -423,7 +457,7 @@ pub fn render(app: &TezApp, _window: &mut Window, cx: &mut Context<TezApp>) -> O
                             .child(chip("f-card", t.kind_card, Filter::Cards, cx))
                             .child(chip("f-cmd", t.commands_chip, Filter::Commands, cx)),
                     )
-                    .child(div().id("palette-list").flex_1().min_h_0().overflow_y_scroll().pb_2().children(rows))
+                    .child(div().id("palette-list").flex_1().min_h_0().overflow_y_scroll().track_scroll(&p.scroll).pb_2().children(rows))
                     .child(footer),
             )
             .into_any_element(),

@@ -185,6 +185,7 @@ struct LangMenu {
     block: usize,
     filter: Entity<TextInput>,
     ix: usize,
+    scroll: ScrollHandle,
     _sub: Subscription,
 }
 
@@ -274,7 +275,10 @@ impl PageEditor {
             let Some(menu) = &mut this.lang_menu else { return };
             match ev {
                 InputEvent::Changed => menu.ix = 0,
-                InputEvent::Nav(d) if n > 0 => menu.ix = (menu.ix as i32 + d).rem_euclid(n as i32) as usize,
+                InputEvent::Nav(d) if n > 0 => {
+                    menu.ix = (menu.ix as i32 + d).rem_euclid(n as i32) as usize;
+                    menu.scroll.scroll_to_item(menu.ix);
+                }
                 InputEvent::Submit { .. } => {
                     let ix = menu.ix;
                     this.pick_lang(ix, window, cx);
@@ -293,10 +297,11 @@ impl PageEditor {
             BlockKind::Code(l) => tez_text::highlight::canonical_language(l).unwrap_or(""),
             _ => "",
         };
-        self.lang_menu = Some(LangMenu { block, filter: filter.clone(), ix: 0, _sub: sub });
+        self.lang_menu = Some(LangMenu { block, filter: filter.clone(), ix: 0, scroll: ScrollHandle::new(), _sub: sub });
         let ix = self.lang_options(cx).iter().position(|(_, n)| *n == current).unwrap_or(0);
         if let Some(m) = &mut self.lang_menu {
             m.ix = ix;
+            m.scroll.scroll_to_item(ix);
         }
         window.focus(&filter.focus_handle(cx));
         cx.notify();
@@ -351,6 +356,7 @@ impl PageEditor {
                     .id("lang-list")
                     .max_h(px(280.))
                     .overflow_y_scroll()
+                    .track_scroll(&menu.scroll)
                     .flex()
                     .flex_col()
                     .children(options.into_iter().enumerate().map(|(i, (label, name))| {
