@@ -14,9 +14,13 @@ path = "src/main.rs"
 tez-core.workspace = true
 tez-text.workspace = true
 gpui.workspace = true
+unicode-segmentation = "1"
 
 [features]
 # Compile Metal shaders at startup instead of at build time. Only needed on
 # macOS machines without full Xcode (the `metal` tool ships with Xcode, not
 # with the command line tools). Release builds leave this off.
 runtime-shaders = ["gpui/runtime_shaders"]
+
+[dev-dependencies]
+gpui = { workspace = true, features = ["test-support"] }

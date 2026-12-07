@@ -1,5 +1,4 @@
-//! Page view. For now it shows the page read-only (title, text, backlinks);
-//! the block editor replaces the body area in the next phase.
+//! Page view: notebook name, title, the block editor and backlinks.
 
 use gpui::{div, prelude::*, px, rgb, Context, SharedString};
 use tez_core::Id;
@@ -20,17 +19,11 @@ pub fn render(app: &TezApp, id: Id, cx: &mut Context<TezApp>) -> impl IntoElemen
         .map(|n| n.name)
         .unwrap_or_default();
 
-    let body = div().flex().flex_col().gap_1().children(page.body.lines().map(|line| {
-        let l = line.trim_end();
-        let el = div().min_h(px(22.)).text_color(rgb(TEXT_2));
-        if let Some(h) = l.strip_prefix("## ") {
-            el.mt_3().text_lg().text_color(rgb(TEXT)).child(SharedString::from(h.to_string()))
-        } else if let Some(h) = l.strip_prefix("# ") {
-            el.mt_3().text_xl().text_color(rgb(TEXT)).child(SharedString::from(h.to_string()))
-        } else {
-            el.child(SharedString::from(l.to_string()))
-        }
-    }));
+    let body = match &app.editor {
+        Some(editor) => editor.clone().into_any_element(),
+        None => div().into_any_element(),
+    };
+    let scroll = app.editor.as_ref().map(|e| e.read(cx).scroll_handle().clone());
 
     let side = div()
         .w(px(240.))
@@ -68,6 +61,7 @@ pub fn render(app: &TezApp, id: Id, cx: &mut Context<TezApp>) -> impl IntoElemen
                 .id("page-scroll")
                 .flex_1()
                 .overflow_y_scroll()
+                .when_some(scroll, |d, h| d.track_scroll(&h))
                 .px(px(48.))
                 .py_8()
                 .child(

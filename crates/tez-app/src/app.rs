@@ -1,13 +1,14 @@
 //! The root view: holds the store and what is selected, and lays out the
 //! sidebar and the main area.
 
-use gpui::{div, prelude::*, rgb, Context, Window};
+use gpui::{div, prelude::*, rgb, Context, Entity, Subscription, Window};
 use tez_core::seed::Lang;
-use tez_core::{Id, DataDirs, Store};
+use tez_core::{DataDirs, Id, Store};
 
 use crate::i18n::{labels, Labels};
 use crate::theme::*;
 use crate::ui;
+use crate::ui::editor::{EditorEvent, PageEditor, SUGGESTION_LIMIT};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Selection {
@@ -24,10 +25,14 @@ pub struct TezApp {
     pub selection: Selection,
     /// Last error to show at the top of the window, if any.
     pub error: Option<String>,
+    /// Editor for the selected page.
+    pub editor: Option<Entity<PageEditor>>,
+    _editor_sub: Option<Subscription>,
+    _quit_sub: Subscription,
 }
 
 impl TezApp {
-    pub fn new(store: Store, dirs: DataDirs, lang: Lang) -> Self {
+    pub fn new(store: Store, dirs: DataDirs, lang: Lang, cx: &mut Context<Self>) -> Self {
         // Open the first page of the first notebook so the window isn't empty.
         let selection = store
             .notebooks()
@@ -35,7 +40,14 @@ impl TezApp {
             .and_then(|nbs| nbs.first().and_then(|nb| store.pages(nb.id).ok()))
             .and_then(|pages| pages.first().map(|p| Selection::Page(p.id)))
             .unwrap_or(Selection::None);
-        Self { store, dirs, lang, selection, error: None }
+        // Unsaved text is written when the app quits.
+        let quit_sub = cx.on_app_quit(|this: &mut Self, cx| {
+            this.flush_editor(cx);
+            async {}
+        });
+        let mut app = Self { store, dirs, lang, selection: Selection::None, error: None, editor: None, _editor_sub: None, _quit_sub: quit_sub };
+        app.select(selection, cx);
+        app
     }
 
     pub fn t(&self) -> &'static Labels {
@@ -43,8 +55,57 @@ impl TezApp {
     }
 
     pub fn select(&mut self, selection: Selection, cx: &mut Context<Self>) {
+        let same_page = matches!((self.selection, selection), (Selection::Page(a), Selection::Page(b)) if a == b) && self.editor.is_some();
+        if !same_page {
+            self.flush_editor(cx);
+            self.editor = None;
+            self._editor_sub = None;
+            if let Selection::Page(id) = selection {
+                self.open_editor(id, cx);
+            }
+        }
         self.selection = selection;
         cx.notify();
+    }
+
+    fn open_editor(&mut self, id: Id, cx: &mut Context<Self>) {
+        let Ok(page) = self.store.page(id) else { return };
+        let lang = self.lang;
+        let editor = cx.new(|cx| PageEditor::new(id, page.kind, &page.body, lang, cx));
+        self._editor_sub = Some(cx.subscribe(&editor, |this, editor, ev: &EditorEvent, cx| match ev {
+            EditorEvent::Save(body) => {
+                let id = editor.read(cx).page_id;
+                this.run(cx, |s| s.save_page_body(id, body));
+            }
+            EditorEvent::LinkQuery(q) => {
+                let own = editor.read(cx).page_id;
+                let list: Vec<(Id, String)> = this
+                    .store
+                    .page_suggestions(q, SUGGESTION_LIMIT + 1)
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|p| p.id != own)
+                    .take(SUGGESTION_LIMIT)
+                    .map(|p| (p.id, p.title))
+                    .collect();
+                editor.update(cx, |e, cx| e.set_suggestions(list, cx));
+            }
+            EditorEvent::OpenLink(title) => {
+                if let Ok(Some(target)) = this.store.page_id_by_title(title) {
+                    this.select(Selection::Page(target), cx);
+                }
+            }
+        }));
+        self.editor = Some(editor);
+    }
+
+    /// Save the open page now if it has unsaved changes.
+    pub fn flush_editor(&mut self, cx: &mut Context<Self>) {
+        let Some(editor) = self.editor.clone() else { return };
+        let (id, body) = editor.update(cx, |e, _| (e.page_id, e.take_unsaved()));
+        if let Some(body) = body {
+            self.run(cx, |s| s.save_page_body(id, &body));
+        }
     }
 
     /// Run a store operation; keep its error for display instead of panicking.

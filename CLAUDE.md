@@ -23,6 +23,7 @@ docs/             product page (GitHub Pages) + screenshots
 ```sh
 cargo run --release              # run the app (default member: tez-app)
 cargo test -p tez-text -p tez-core
+cargo test -p tez-app            # headless editor tests (gpui test-support)
 cargo clippy --workspace -- -D warnings
 ```
 
@@ -59,9 +60,11 @@ Phase 1 (this commit): workspace, tez-text (tested), tez-core (schema, Store, se
 
 The workspace builds, tests pass and clippy is clean (checked on macOS arm64, Rust 1.100). First run seeds the sample notebook, board and overdue card as expected.
 
+Block editor (phase 2): `tez_text::blocks` (Markdown ↔ blocks, unknown Markdown kept as `Raw`), `tez_text::edit::Doc` (all editing rules, undo/redo, paste-as-Markdown, `[[` query), `tez_text::find`, `tez_text::inline` (styles for display; markers stay visible, dimmed). `tez-app/src/ui/editor.rs` draws blocks with `StyledText` + a `canvas` overlay for caret/selection and handles keys, mouse, IME, autosave (500 ms, flushed on page switch and quit), `[[` suggestions, Ctrl+F find/replace. Headless tests can't check pixel positions (test platform has no text shaping): up/down, Home/End and mouse hit-testing are only checked by hand.
+
 ## Next steps
 
-1. Block editor (Markdown-backed): paragraphs, H1–H3, lists, to-dos, quote, code, links, `[[` suggestion popup (`Store::page_suggestions`), Ctrl+F find/replace.
+1. Editor follow-ups: formatting toolbar, page title rename in place, underline, images, code highlighting (tree-sitter), paste from Word/Outlook as HTML, copy as HTML.
 2. Card detail window (title edit in place, alarm, description, linked pages), drag-and-drop between columns (`Store::move_card`), archive drawer.
 3. Alarm timer (`Store::next_alarm_at`) + Windows toast; missed-alarms dialog on launch.
 4. Ctrl+P palette (`Store::search`, `recent_pages`), tabs, settings screen, export/restore UI, file drop (`tez_core::import`).

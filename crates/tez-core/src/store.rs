@@ -314,6 +314,24 @@ impl Store {
         Ok(rows)
     }
 
+    /// The page a `[[target]]` link points to: same title, ignoring case and
+    /// accents. If several match, the most recently edited one.
+    pub fn page_id_by_title(&self, title: &str) -> Result<Option<Id>> {
+        let wanted = fold(title.trim());
+        if wanted.is_empty() {
+            return Ok(None);
+        }
+        let mut stmt = self.conn.prepare("SELECT id, title FROM pages WHERE deleted_at IS NULL ORDER BY updated_at DESC")?;
+        let rows = stmt.query_map([], |r| Ok((r.get::<_, Id>(0)?, r.get::<_, String>(1)?)))?;
+        for row in rows {
+            let (id, t) = row?;
+            if fold(&t) == wanted {
+                return Ok(Some(id));
+            }
+        }
+        Ok(None)
+    }
+
     /// Pages whose title matches `prefix`, for the `[[` suggestion list.
     /// Most recently edited first.
     pub fn page_suggestions(&self, prefix: &str, limit: usize) -> Result<Vec<PageSummary>> {
@@ -813,6 +831,17 @@ mod tests {
         assert_eq!(hits[0].snippet.as_deref(), Some("Müşteri İSTANBUL ofisinde"));
         assert_eq!(s.search("TOPLANTI", 10).unwrap().len(), 1);
         assert_eq!(s.search("topl", 10).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn finds_link_targets_by_title() {
+        let (mut s, nb) = store_with_notebook();
+        let a = s.create_page(nb, "Kısayollar", PageKind::Rich, "").unwrap();
+        assert_eq!(s.page_id_by_title("KISAYOLLAR").unwrap(), Some(a));
+        assert_eq!(s.page_id_by_title(" kisayollar ").unwrap(), Some(a));
+        assert_eq!(s.page_id_by_title("Kısa").unwrap(), None);
+        s.trash_page(a).unwrap();
+        assert_eq!(s.page_id_by_title("Kısayollar").unwrap(), None);
     }
 
     #[test]

@@ -26,13 +26,22 @@ fn main() {
     let _ = backup::daily_backup(&store, &dirs, now_ms());
 
     Application::new().run(move |cx: &mut App| {
+        ui::editor::bind_keys(cx);
+        ui::input::bind_keys(cx);
+        // Closing the window quits the app (no background process).
+        cx.on_window_closed(|cx| {
+            if cx.windows().is_empty() {
+                cx.quit();
+            }
+        })
+        .detach();
         let bounds = Bounds::centered(None, size(px(1280.), px(800.)), cx);
         let options = WindowOptions {
             window_bounds: Some(WindowBounds::Windowed(bounds)),
             titlebar: Some(TitlebarOptions { title: Some("Tez".into()), ..Default::default() }),
             ..Default::default()
         };
-        cx.open_window(options, |_window, cx| cx.new(|_cx| app::TezApp::new(store, dirs, lang)))
+        cx.open_window(options, |_window, cx| cx.new(|cx| app::TezApp::new(store, dirs, lang, cx)))
             .expect("could not open the window");
         cx.activate(true);
     });

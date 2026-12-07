@@ -16,6 +16,10 @@ pub struct Labels {
     pub linked_here: &'static str,
     pub add_card: &'static str,
     pub empty: &'static str,
+    pub find_in_page: &'static str,
+    pub replace_with: &'static str,
+    pub replace: &'static str,
+    pub replace_all: &'static str,
 }
 
 pub const TR: Labels = Labels {
@@ -31,6 +35,10 @@ pub const TR: Labels = Labels {
     linked_here: "Bu sayfaya bağlananlar",
     add_card: "Kart ekle",
     empty: "Soldan bir sayfa veya pano seç",
+    find_in_page: "Notta bul",
+    replace_with: "Yerine",
+    replace: "Değiştir",
+    replace_all: "Tümünü değiştir",
 };
 
 pub const EN: Labels = Labels {
@@ -46,6 +54,10 @@ pub const EN: Labels = Labels {
     linked_here: "Linked to this page",
     add_card: "Add card",
     empty: "Pick a page or a board on the left",
+    find_in_page: "Find in page",
+    replace_with: "Replace with",
+    replace: "Replace",
+    replace_all: "Replace all",
 };
 
 pub fn labels(lang: Lang) -> &'static Labels {
