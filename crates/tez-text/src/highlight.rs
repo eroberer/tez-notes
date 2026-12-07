@@ -90,6 +90,58 @@ fn lang(name: &str) -> Option<Lang> {
     })
 }
 
+/// Languages offered by the code block picker: (label, name written after
+/// the opening fence). An empty name is plain text.
+pub const LANGUAGES: &[(&str, &str)] = &[
+    ("Bash / Shell", "bash"),
+    ("C / C++", "cpp"),
+    ("C#", "csharp"),
+    ("CSS", "css"),
+    ("Go", "go"),
+    ("HTML / XML", "html"),
+    ("Java", "java"),
+    ("JavaScript", "javascript"),
+    ("JSON", "json"),
+    ("Kotlin", "kotlin"),
+    ("PowerShell", "powershell"),
+    ("Python", "python"),
+    ("Rust", "rust"),
+    ("SQL", "sql"),
+    ("Swift", "swift"),
+    ("TypeScript", "typescript"),
+    ("YAML / TOML", "yaml"),
+];
+
+/// The `LANGUAGES` name a fence language stands for (`py` → `python`).
+pub fn canonical_language(name: &str) -> Option<&'static str> {
+    Some(match name.trim().to_lowercase().as_str() {
+        "sh" | "bash" | "zsh" | "shell" | "console" => "bash",
+        "c" | "h" | "cpp" | "c++" => "cpp",
+        "cs" | "csharp" | "c#" => "csharp",
+        "css" | "scss" | "less" => "css",
+        "go" => "go",
+        "html" | "xml" | "svg" | "vue" => "html",
+        "java" => "java",
+        "js" | "javascript" | "jsx" | "mjs" => "javascript",
+        "json" | "jsonc" => "json",
+        "kotlin" | "kt" => "kotlin",
+        "ps" | "ps1" | "powershell" | "pwsh" | "bat" | "cmd" => "powershell",
+        "py" | "python" => "python",
+        "rust" | "rs" => "rust",
+        "sql" | "sqlite" => "sql",
+        "swift" => "swift",
+        "ts" | "typescript" | "tsx" => "typescript",
+        "yaml" | "yml" | "toml" | "ini" => "yaml",
+        _ => return None,
+    })
+}
+
+/// The picker label for a fence language, if it is one Tez knows.
+pub fn language_label(name: &str) -> Option<&'static str> {
+    let c = canonical_language(name)?;
+    LANGUAGES.iter().find(|(_, n)| *n == c).map(|(l, _)| *l)
+}
+
 /// Token ranges covering `text` (code in language `lang`). Unknown
 /// languages come back as one plain run.
 pub fn highlight(lang_name: &str, text: &str) -> Vec<(Range<usize>, Token)> {
@@ -306,6 +358,19 @@ mod tests {
 
     fn tokens(lang: &str, text: &str) -> Vec<(String, Token)> {
         highlight(lang, text).into_iter().filter(|(_, t)| *t != Token::Plain).map(|(r, t)| (text[r].to_string(), t)).collect()
+    }
+
+    #[test]
+    fn language_names() {
+        assert_eq!(language_label("py"), Some("Python"));
+        assert_eq!(language_label("TOML"), Some("YAML / TOML"));
+        assert_eq!(language_label("cobol"), None);
+        assert_eq!(language_label(""), None);
+        // Every picker entry is a name the highlighter understands.
+        for (label, name) in LANGUAGES {
+            assert_eq!(language_label(name), Some(*label));
+            assert!(*name == "html" || lang(name).is_some(), "{name}");
+        }
     }
 
     #[test]

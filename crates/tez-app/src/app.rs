@@ -336,9 +336,11 @@ impl TezApp {
         };
         let lang = self.lang;
         let attachments = self.dirs.attachments.clone();
+        let code_lang = self.store.setting("code_lang").ok().flatten().unwrap_or_default();
         let editor = cx.new(|cx| {
             let mut e = PageEditor::new(id, page.kind, &page.body, lang, cx);
             e.set_attachments_dir(attachments);
+            e.set_code_lang(code_lang);
             e
         });
         let title = cx.new(|cx| TextInput::new(self.t().untitled, cx).with_size(30.).with_bold().with_text(page.title.clone()));
@@ -359,6 +361,9 @@ impl TezApp {
                     .map(|p| (p.id, p.title))
                     .collect();
                 editor.update(cx, |e, cx| e.set_suggestions(list, cx));
+            }
+            EditorEvent::CodeLang(lang) => {
+                this.run(cx, |s| s.set_setting("code_lang", lang));
             }
             EditorEvent::OpenLink(title) => {
                 if let Ok(Some(target)) = this.store.page_id_by_title(title) {

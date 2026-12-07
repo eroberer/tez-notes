@@ -617,9 +617,9 @@ impl Doc {
         self.normalize();
     }
 
-    /// Turn the selected blocks into one code block, or code blocks back
-    /// into paragraphs.
-    pub fn toggle_code_block(&mut self, now: i64) {
+    /// Turn the selected blocks into one code block in language `lang`
+    /// (empty = plain text), or code blocks back into paragraphs.
+    pub fn toggle_code_block(&mut self, lang: &str, now: i64) {
         if self.plain {
             return;
         }
@@ -644,9 +644,19 @@ impl Doc {
         let map = |p: Pos| Pos::new(s.block, starts[p.block - s.block] + p.offset);
         let (anchor, head) = (map(self.anchor), map(self.head));
         self.blocks.drain(s.block + 1..=e.block);
-        self.blocks[s.block] = Block::new(BlockKind::Code(String::new()), text);
+        self.blocks[s.block] = Block::new(BlockKind::Code(lang.to_string()), text);
         self.anchor = anchor;
         self.head = head;
+    }
+
+    /// Set the language of the code block at `block` (empty = plain text).
+    pub fn set_code_lang(&mut self, block: usize, lang: &str, now: i64) {
+        match self.blocks.get(block).map(|b| &b.kind) {
+            Some(BlockKind::Code(l)) if l != lang => {}
+            _ => return,
+        }
+        self.begin(EditGroup::Other, now);
+        self.blocks[block].kind = BlockKind::Code(lang.to_string());
     }
 
     /// Check or uncheck a to-do item.
@@ -1066,19 +1076,34 @@ mod tests {
         let mut d = doc("let a = 1;\n\nlet b = 2;\n\nafter\n");
         d.set_cursor(Pos::new(0, 4));
         d.select_to(Pos::new(1, 3));
-        d.toggle_code_block(0);
+        d.toggle_code_block("", 0);
         assert_eq!(d.markdown(), "```\nlet a = 1;\nlet b = 2;\n```\n\nafter\n");
         assert_eq!(d.selection(), (Pos::new(0, 4), Pos::new(0, 14)));
-        d.toggle_code_block(0);
+        d.toggle_code_block("", 0);
         assert_eq!(d.block(0).kind, BlockKind::Paragraph);
         d.undo();
         d.undo();
         assert_eq!(d.markdown(), "let a = 1;\n\nlet b = 2;\n\nafter\n");
         // An empty line becomes an empty code block to type into.
         let mut d = doc("");
-        d.toggle_code_block(0);
+        d.toggle_code_block("sql", 0);
         typed(&mut d, "x");
-        assert_eq!(d.markdown(), "```\nx\n```\n");
+        assert_eq!(d.markdown(), "```sql\nx\n```\n");
+    }
+
+    #[test]
+    fn code_block_language() {
+        let mut d = doc("```\nprint(1)\n```\n");
+        d.set_code_lang(0, "python", 1000);
+        assert_eq!(d.markdown(), "```python\nprint(1)\n```\n");
+        d.set_code_lang(0, "", 2000);
+        assert_eq!(d.markdown(), "```\nprint(1)\n```\n");
+        d.undo();
+        assert_eq!(d.markdown(), "```python\nprint(1)\n```\n");
+        // Not a code block: nothing happens.
+        let mut d = doc("text\n");
+        d.set_code_lang(0, "rust", 0);
+        assert_eq!(d.markdown(), "text\n");
     }
 
     #[test]

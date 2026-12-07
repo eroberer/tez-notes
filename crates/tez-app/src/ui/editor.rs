@@ -20,13 +20,14 @@ use gpui::{
 use tez_core::seed::Lang;
 use tez_core::Id;
 use tez_text::from_html::{has_formatting, html_to_markdown};
-use tez_text::highlight::{highlight, Token};
-use tez_text::{find_all, image_markdown, image_ref, inline_runs, list_numbers, parse_wiki_links, BlockKind, Doc, InlineStyle, PageKind, Pos};
+use tez_text::highlight::{highlight, language_label, Token, LANGUAGES};
+use tez_text::{find_all, fold, image_markdown, image_ref, inline_runs, list_numbers, parse_wiki_links, BlockKind, Doc, InlineStyle, PageKind, Pos};
 use unicode_segmentation::UnicodeSegmentation;
 
 use crate::i18n::labels;
 use crate::theme::*;
 use crate::ui::input::{utf16_to_utf8, utf8_to_utf16, InputEvent, TextInput};
+use crate::ui::widgets::icon;
 
 actions!(
     editor,
@@ -165,6 +166,8 @@ pub enum EditorEvent {
     /// An image was pasted: the app saves it as an attachment and calls
     /// `insert_image`.
     PasteImage(gpui::Image),
+    /// A language was picked for a code block; new code blocks use it.
+    CodeLang(String),
 }
 
 impl EventEmitter<EditorEvent> for PageEditor {}
@@ -175,6 +178,14 @@ struct FindBar {
     matches: Vec<(usize, Range<usize>)>,
     current: Option<usize>,
     _subs: Vec<Subscription>,
+}
+
+/// The language list open on a code block's header.
+struct LangMenu {
+    block: usize,
+    filter: Entity<TextInput>,
+    ix: usize,
+    _sub: Subscription,
 }
 
 pub struct PageEditor {
@@ -202,6 +213,9 @@ pub struct PageEditor {
     find: Option<FindBar>,
     /// Where `attachments/...` image paths point.
     attachments_dir: PathBuf,
+    lang_menu: Option<LangMenu>,
+    /// Language for new code blocks (the last one picked).
+    code_lang: String,
 }
 
 impl PageEditor {
@@ -230,7 +244,135 @@ impl PageEditor {
             suggestion_ix: 0,
             find: None,
             attachments_dir: PathBuf::new(),
+            lang_menu: None,
+            code_lang: String::new(),
         }
+    }
+
+    pub fn set_code_lang(&mut self, lang: String) {
+        self.code_lang = lang;
+    }
+
+    /// Picker entries matching the filter: (label, fence name).
+    fn lang_options(&self, cx: &App) -> Vec<(&'static str, &'static str)> {
+        let plain = labels(self.lang).plain_text;
+        let q = self.lang_menu.as_ref().map(|m| fold(m.filter.read(cx).text())).unwrap_or_default();
+        std::iter::once((plain, ""))
+            .chain(LANGUAGES.iter().copied())
+            .filter(|(label, name)| q.is_empty() || fold(label).contains(&q) || name.starts_with(q.as_str()))
+            .collect()
+    }
+
+    fn open_lang_menu(&mut self, block: usize, window: &mut Window, cx: &mut Context<Self>) {
+        if self.lang_menu.as_ref().is_some_and(|m| m.block == block) {
+            self.close_lang_menu(window, cx);
+            return;
+        }
+        let filter = cx.new(|cx| TextInput::new(labels(self.lang).language, cx).with_size(13.));
+        let sub = cx.subscribe_in(&filter, window, |this, _, ev: &InputEvent, window, cx| {
+            let n = this.lang_options(cx).len();
+            let Some(menu) = &mut this.lang_menu else { return };
+            match ev {
+                InputEvent::Changed => menu.ix = 0,
+                InputEvent::Nav(d) if n > 0 => menu.ix = (menu.ix as i32 + d).rem_euclid(n as i32) as usize,
+                InputEvent::Submit { .. } => {
+                    let ix = menu.ix;
+                    this.pick_lang(ix, window, cx);
+                    return;
+                }
+                InputEvent::Cancel => {
+                    this.close_lang_menu(window, cx);
+                    return;
+                }
+                _ => {}
+            }
+            cx.notify();
+        });
+        // Start on the block's current language.
+        let current = match &self.doc.block(block).kind {
+            BlockKind::Code(l) => tez_text::highlight::canonical_language(l).unwrap_or(""),
+            _ => "",
+        };
+        self.lang_menu = Some(LangMenu { block, filter: filter.clone(), ix: 0, _sub: sub });
+        let ix = self.lang_options(cx).iter().position(|(_, n)| *n == current).unwrap_or(0);
+        if let Some(m) = &mut self.lang_menu {
+            m.ix = ix;
+        }
+        window.focus(&filter.focus_handle(cx));
+        cx.notify();
+    }
+
+    fn close_lang_menu(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.lang_menu = None;
+        window.focus(&self.focus);
+        cx.notify();
+    }
+
+    fn pick_lang(&mut self, ix: usize, window: &mut Window, cx: &mut Context<Self>) {
+        let Some(block) = self.lang_menu.as_ref().map(|m| m.block) else { return };
+        let Some(&(_, name)) = self.lang_options(cx).get(ix) else { return };
+        self.close_lang_menu(window, cx);
+        if block >= self.doc.blocks().len() {
+            return;
+        }
+        if self.doc.head.block != block {
+            self.doc.set_cursor(Pos::new(block, self.doc.block(block).text.len()));
+        }
+        self.doc.set_code_lang(block, name, Self::now());
+        self.code_lang = name.to_string();
+        cx.emit(EditorEvent::CodeLang(self.code_lang.clone()));
+        self.changed(cx);
+    }
+
+    fn render_lang_menu(&self, block: usize, cx: &mut Context<Self>) -> Option<impl IntoElement> {
+        let menu = self.lang_menu.as_ref().filter(|m| m.block == block)?;
+        let options = self.lang_options(cx);
+        let current = match &self.doc.block(block).kind {
+            BlockKind::Code(l) => tez_text::highlight::canonical_language(l).unwrap_or(""),
+            _ => "",
+        };
+        let list = div()
+            .id("lang-menu")
+            .mt(px(22.))
+            .w(px(200.))
+            .p_1()
+            .rounded(px(8.))
+            .border_1()
+            .border_color(rgb(BORDER))
+            .bg(rgb(RAISED))
+            .shadow_lg()
+            .flex()
+            .flex_col()
+            .text_size(px(13.))
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down_out(cx.listener(|this, _, window, cx| this.close_lang_menu(window, cx)))
+            .child(div().px_2().py_1().mb_1().border_b_1().border_color(rgb(BORDER)).child(menu.filter.clone()))
+            .child(
+                div()
+                    .id("lang-list")
+                    .max_h(px(280.))
+                    .overflow_y_scroll()
+                    .flex()
+                    .flex_col()
+                    .children(options.into_iter().enumerate().map(|(i, (label, name))| {
+                        div()
+                            .id(("lang", i))
+                            .flex()
+                            .items_center()
+                            .justify_between()
+                            .px_2()
+                            .py(px(5.))
+                            .rounded(px(6.))
+                            .text_color(rgb(TEXT))
+                            .cursor(CursorStyle::PointingHand)
+                            .when(i == menu.ix, |d| d.bg(rgb(SELECTED)))
+                            .hover(|s| s.bg(rgb(SELECTED)))
+                            .child(label)
+                            .when(name == current, |d| d.child(div().text_color(rgb(MUTED)).child("✓")))
+                            .on_click(cx.listener(move |this, _, window, cx| this.pick_lang(i, window, cx)))
+                    })),
+            );
+        Some(deferred(anchored().snap_to_window().child(list)).with_priority(1))
     }
 
     pub fn set_attachments_dir(&mut self, dir: PathBuf) {
@@ -749,7 +891,7 @@ impl PageEditor {
                 self.changed(cx);
             }
             Format::CodeBlock => {
-                self.doc.toggle_code_block(Self::now());
+                self.doc.toggle_code_block(&self.code_lang.clone(), Self::now());
                 self.changed(cx);
             }
             Format::Link => {
@@ -1174,7 +1316,11 @@ impl PageEditor {
             BlockKind::Code(lang) if !self.doc.is_plain() => {
                 let code = b.text.clone();
                 let copy_label = labels(self.lang).copy;
-                let code_label = labels(self.lang).code;
+                let lang_label = match language_label(lang) {
+                    Some(l) => l.to_string(),
+                    None if lang.trim().is_empty() => labels(self.lang).plain_text.to_string(),
+                    None => lang.trim().to_string(),
+                };
                 div()
                     .flex()
                     .flex_col()
@@ -1193,7 +1339,20 @@ impl PageEditor {
                             .text_color(rgb(MUTED))
                             .border_b_1()
                             .border_color(rgb(BORDER))
-                            .child(SharedString::from(if lang.is_empty() { code_label.to_string() } else { lang.clone() }))
+                            .child(
+                                div()
+                                    .id(("code-lang", ix))
+                                    .flex()
+                                    .items_center()
+                                    .gap_1()
+                                    .cursor(CursorStyle::PointingHand)
+                                    .hover(|s| s.text_color(rgb(TEXT)))
+                                    .child(SharedString::from(lang_label))
+                                    .child(icon("chevron-down", 12., MUTED))
+                                    .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+                                    .on_click(cx.listener(move |this, _, window, cx| this.open_lang_menu(ix, window, cx)))
+                                    .children(self.render_lang_menu(ix, cx)),
+                            )
                             .child(
                                 div()
                                     .id(("code-copy", ix))

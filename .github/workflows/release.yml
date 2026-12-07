@@ -1,7 +1,7 @@
 # Builds Tez for Windows (x64) and macOS (Apple Silicon) and publishes
 # the zipped apps to a GitHub Release when a version tag is pushed.
 #
-#   git tag v1.0.23 && git push origin v1.0.23
+#   git tag v1.0.24 && git push origin v1.0.24
 
 name: Release
 

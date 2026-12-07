@@ -104,8 +104,8 @@ cargo run --release
 Releases are built automatically by GitHub Actions. Pushing a version tag builds both platforms and attaches the zip files to a new release:
 
 ```sh
-git tag v1.0.23
-git push origin v1.0.23
+git tag v1.0.24
+git push origin v1.0.24
 ```
 
 See [`.github/workflows/release.yml`](.github/workflows/release.yml).
