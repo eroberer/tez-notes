@@ -92,6 +92,7 @@ jobs:
           mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
           cp "target/${{ matrix.target }}/release/${APP_NAME}" "$APP/Contents/MacOS/${APP_NAME}"
           cp crates/tez-app/assets/icon/tez.icns "$APP/Contents/Resources/icon.icns"
+          cp LICENSE "$APP/Contents/Resources/LICENSE"
           mkdir -p "$APP/Contents/Resources/fonts"
           cp crates/tez-app/assets/fonts/*.txt "$APP/Contents/Resources/fonts/"
           cat > "$APP/Contents/Info.plist" <<PLIST

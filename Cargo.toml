@@ -8,6 +8,7 @@ version = "1.0.23"
 edition = "2021"
 rust-version = "1.89"
 repository = "https://github.com/eroberer/tez-notes"
+license = "MIT"
 
 [workspace.dependencies]
 tez-text = { path = "crates/tez-text" }

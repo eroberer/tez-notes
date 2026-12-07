@@ -125,4 +125,4 @@ Issues and ideas are welcome. Please open an issue before starting work on a lar
 
 ## License
 
-See [LICENSE](LICENSE).
+Tez is released under the [MIT License](LICENSE). Bundled fonts (Inter, JetBrains Mono, Newsreader) are under the SIL Open Font License; their license texts ship in the `fonts` folder of each release.
