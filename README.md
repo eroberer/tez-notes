@@ -102,7 +102,7 @@ If you'd rather not run a downloaded `.exe`, or your IT team wants to build and 
    ```powershell
    git clone https://github.com/eroberer/tez-notes.git
    cd tez-notes
-   git checkout v1.0.25
+   git checkout v1.0.26
    ```
 
 4. Build it from a terminal (PowerShell) in that folder:
@@ -158,8 +158,8 @@ Cargo downloads dependencies during the first build. To build on an offline mach
 Releases are built automatically by GitHub Actions. Pushing a version tag builds both platforms and attaches the zip files to a new release:
 
 ```sh
-git tag v1.0.25
-git push origin v1.0.25
+git tag v1.0.26
+git push origin v1.0.26
 ```
 
 See [`.github/workflows/release.yml`](.github/workflows/release.yml).

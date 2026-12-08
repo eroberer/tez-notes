@@ -5603,7 +5603,7 @@ dependencies = [
 
 [[package]]
 name = "tez-app"
-version = "1.0.25"
+version = "1.0.26"
 dependencies = [
  "arboard",
  "embed-resource",
@@ -5619,7 +5619,7 @@ dependencies = [
 
 [[package]]
 name = "tez-core"
-version = "1.0.25"
+version = "1.0.26"
 dependencies = [
  "chardetng",
  "chrono",
@@ -5633,7 +5633,7 @@ dependencies = [
 
 [[package]]
 name = "tez-text"
-version = "1.0.25"
+version = "1.0.26"
 
 [[package]]
 name = "thiserror"
