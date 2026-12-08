@@ -22,9 +22,14 @@ def main(src: Path) -> None:
     for png in sorted(src.glob("*.png")):
         im = Image.open(png).convert("RGB")
         for w in WIDTHS:
-            h = round(im.height * w / im.width)
             out = OUT / "screenshots" / f"{png.stem}-{w}.webp"
-            im.resize((w, h), Image.LANCZOS).save(out, "WEBP", quality=86, method=6)
+            if w == im.width:
+                # The capture's own size: lossless keeps text sharp and, with
+                # the flat UI colors, is smaller than lossy.
+                im.save(out, "WEBP", lossless=True, quality=100, method=6)
+            else:
+                h = round(im.height * w / im.width)
+                im.resize((w, h), Image.LANCZOS).save(out, "WEBP", quality=95, method=6)
             print(out.relative_to(OUT.parent), out.stat().st_size // 1024, "KB")
         if png.stem == "notes":
             og = im.resize((1200, round(im.height * 1200 / im.width)), Image.LANCZOS).crop((0, 0, 1200, 630))

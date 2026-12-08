@@ -7,6 +7,7 @@
 #
 #   scripts/screenshots.sh            # all scenes
 #   scripts/screenshots.sh notes card # some of them
+#   SHOT_LANG=tr scripts/screenshots.sh   # Turkish demo data (default: en)
 #
 # Scenes: notes, notes-menu, board, card, search, board-add (not used on
 # the site).
@@ -33,7 +34,7 @@ SCENES=${*:-"notes notes-menu board card search"}
 for theme in light dark; do
   for scene in $SCENES; do
     rm -rf "$WORK/data"
-    cargo run -q -p tez-core --example demo_data -- "$WORK/data" $theme >/dev/null
+    cargo run -q -p tez-core --example demo_data -- "$WORK/data" $theme "${SHOT_LANG:-en}" >/dev/null
     pkill -x tez 2>/dev/null || true
     # The data folder stays locked until the previous app has exited.
     while pgrep -x tez >/dev/null; do sleep 0.2; done
@@ -45,8 +46,15 @@ for theme in light dark; do
     sleep 4
     name=$scene
     [ $theme = dark ] && name=$scene-dark
-    screencapture -x -o -l"$("$WORK/winid" | head -1)" "$WORK/png/$name.png"
+    # The window list can lag behind a new window: try a few times.
+    for try in 1 2 3; do
+      screencapture -x -o -l"$("$WORK/winid" | head -1)" "$WORK/png/$name.png" 2>/dev/null && break
+      [ $try = 3 ] && { echo "could not capture $name" >&2; exit 1; }
+      sleep 2
+    done
   done
 done
 pkill -x tez 2>/dev/null || true
+# SHOT_PNG=<folder> keeps the raw captures.
+[ -n "${SHOT_PNG:-}" ] && mkdir -p "$SHOT_PNG" && cp "$WORK/png/"*.png "$SHOT_PNG/"
 "$PY" scripts/site_images.py "$WORK/png"

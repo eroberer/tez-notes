@@ -99,6 +99,11 @@ fn main() {
 /// for it gets a maximized window, with a restore size that fits.
 fn initial_bounds(cx: &App) -> WindowBounds {
     let want = size(px(1360.), px(860.));
+    // Website screenshots are always taken at the default size.
+    #[cfg(debug_assertions)]
+    if std::env::var_os("TEZ_SHOT").is_some() {
+        return WindowBounds::Windowed(Bounds::centered(None, want, cx));
+    }
     let Some(display) = cx.primary_display() else {
         return WindowBounds::Windowed(Bounds::centered(None, want, cx));
     };

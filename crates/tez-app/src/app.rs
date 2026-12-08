@@ -1158,8 +1158,13 @@ impl TezApp {
             // Let the first frame settle (layouts, focus) before opening things.
             cx.background_executor().timer(std::time::Duration::from_millis(800)).await;
             let _ = this.update_in(cx, |app, window, cx| {
-                let board = app.store.boards().unwrap_or_default().into_iter().find(|b| b.name.starts_with("Uygulama")).map(|b| b.id);
-                let page = app.store.page_id_by_title("Hızlı not uygulaması").ok().flatten();
+                // Titles from `tez-core/examples/demo_data.rs`.
+                let (board_name, page_title, new_card, query) = match app.lang {
+                    Lang::Tr => ("Uygulama geliştirme", "Hızlı not uygulaması", "Kullanıcı testleri", "toplantı"),
+                    Lang::En => ("App development", "Quick notes app", "User testing", "meeting"),
+                };
+                let board = app.store.boards().unwrap_or_default().into_iter().find(|b| b.name == board_name).map(|b| b.id);
+                let page = app.store.page_id_by_title(page_title).ok().flatten();
                 let (Some(board), Some(page)) = (board, page) else { return };
                 match view.as_str() {
                     "board" | "card" | "board-add" => {
@@ -1174,7 +1179,7 @@ impl TezApp {
                             } else if view == "board-add" {
                                 app.start_edit(EditTarget::NewCard(col), "", cx);
                                 if let Some(i) = app.editing(EditTarget::NewCard(col)) {
-                                    i.update(cx, |i, cx| i.set_text("Kullanıcı testleri", cx));
+                                    i.update(cx, |i, cx| i.set_text(new_card, cx));
                                 }
                             }
                         }
@@ -1189,7 +1194,7 @@ impl TezApp {
                         if view == "search" {
                             app.open_palette(window, cx);
                             if let Some(p) = &app.palette {
-                                p.input.clone().update(cx, |i, cx| i.set_text("toplantı", cx));
+                                p.input.clone().update(cx, |i, cx| i.set_text(query, cx));
                             }
                         }
                     }
