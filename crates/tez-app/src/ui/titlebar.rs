@@ -1,5 +1,6 @@
 //! Title bar: logo, tabs, "search everywhere" box and (on Windows) the
-//! window buttons. The empty part drags the window.
+//! window buttons. The empty part moves the window; a double click
+//! maximizes it (macOS: the system's double-click setting).
 
 use gpui::{div, prelude::*, px, Context, CursorStyle, MouseButton, SharedString, Window, WindowControlArea};
 
@@ -23,18 +24,55 @@ pub fn view_label(app: &TezApp, view: View) -> (&'static str, String) {
     }
 }
 
-fn drag_area(d: gpui::Div) -> gpui::Div {
-    let d = d.window_control_area(WindowControlArea::Drag);
-    if cfg!(target_os = "macos") {
-        d.on_mouse_down(MouseButton::Left, |ev, window, _| {
-            if ev.click_count == 2 {
-                window.zoom_window();
-            } else {
-                window.start_window_move();
-            }
-        })
+/// Mouse down on the empty title bar. On Windows the bar is a caption area
+/// (`WindowControlArea::Drag`), so the system moves, snaps and maximizes the
+/// window itself. macOS needs it done by hand.
+#[cfg(target_os = "macos")]
+fn title_mouse_down(ev: &gpui::MouseDownEvent, window: &mut Window, cx: &mut gpui::App) {
+    if ev.click_count == 2 {
+        // Zoom or minimize, as chosen in System Settings.
+        window.titlebar_double_click();
     } else {
-        d
+        mac_drag::start(window, cx);
+    }
+}
+
+#[cfg(target_os = "macos")]
+// objc 0.2's macros check a `cargo-clippy` feature this crate doesn't have.
+#[allow(unexpected_cfgs)]
+mod mac_drag {
+    use gpui::{App, Window};
+    use objc::runtime::Object;
+    use objc::{class, msg_send, sel, sel_impl};
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+
+    /// Let AppKit move the window with the mouse (GPUI 0.2.2's
+    /// `start_window_move` does nothing on macOS).
+    pub fn start(window: &Window, cx: &mut App) {
+        let Ok(handle) = HasWindowHandle::window_handle(window) else { return };
+        let RawWindowHandle::AppKit(h) = handle.as_raw() else { return };
+        let view = h.ns_view.as_ptr() as *mut Object;
+        // SAFETY: plain AppKit messages on the main thread. The view and its
+        // window live as long as the GPUI window; the event is retained here
+        // and released after the drag.
+        let (ns_window, event) = unsafe {
+            let ns_window: *mut Object = msg_send![view, window];
+            let app: *mut Object = msg_send![class!(NSApplication), sharedApplication];
+            let event: *mut Object = msg_send![app, currentEvent];
+            if ns_window.is_null() || event.is_null() {
+                return;
+            }
+            let _: *mut Object = msg_send![event, retain];
+            (ns_window as usize, event as usize)
+        };
+        // The drag runs its own event loop, during which GPUI handles window
+        // moves; it must not run inside the current GPUI update.
+        cx.spawn(async move |_| unsafe {
+            let (ns_window, event) = (ns_window as *mut Object, event as *mut Object);
+            let _: () = msg_send![ns_window, performWindowDragWithEvent: event];
+            let _: () = msg_send![event, release];
+        })
+        .detach();
     }
 }
 
@@ -59,6 +97,7 @@ pub fn render(app: &TezApp, _window: &mut Window, cx: &mut Context<TezApp>) -> i
             .gap_2()
             .rounded_t(px(8.))
             .cursor(CursorStyle::PointingHand)
+            .occlude()
             .when(active, |d| d.bg(rgb(BG)).border_1().border_b_0().border_color(rgb(BORDER)).text_color(rgb(TEXT)))
             .when(!active, |d| d.text_color(rgb(TEXT_2)).hover(|s| s.text_color(rgb(TEXT))))
             .child(icon(icon_name, 14., if active { TEXT } else { TEXT_2 }))
@@ -97,6 +136,7 @@ pub fn render(app: &TezApp, _window: &mut Window, cx: &mut Context<TezApp>) -> i
         .text_color(rgb(MUTED))
         .text_size(px(13.))
         .cursor(CursorStyle::PointingHand)
+        .occlude()
         .hover(|s| s.border_color(rgb(MUTED)))
         .child(icon("search", 14., MUTED))
         .child(div().flex_1().child(t.search_everywhere))
@@ -112,6 +152,7 @@ pub fn render(app: &TezApp, _window: &mut Window, cx: &mut Context<TezApp>) -> i
             .items_center()
             .justify_center()
             .text_color(rgb(TEXT_2))
+            .occlude()
             .when(close, |d| d.hover(|s| s.bg(gpui::rgb(0xE81123)).text_color(rgb(TEXT))))
             .when(!close, |d| d.hover(|s| s.bg(rgb(SELECTED))))
             .window_control_area(area)
@@ -127,7 +168,9 @@ pub fn render(app: &TezApp, _window: &mut Window, cx: &mut Context<TezApp>) -> i
             })
     };
 
-    div()
+    // The whole bar moves the window; tabs, buttons and the search box
+    // occlude it so clicks on them stay clicks.
+    let bar = div()
         .flex_none()
         .h(px(HEIGHT))
         .w_full()
@@ -136,10 +179,14 @@ pub fn render(app: &TezApp, _window: &mut Window, cx: &mut Context<TezApp>) -> i
         .bg(rgb(TITLEBAR))
         .border_b_1()
         .border_color(rgb(BORDER))
+        .window_control_area(WindowControlArea::Drag);
+    #[cfg(target_os = "macos")]
+    let bar = bar.on_mouse_down(MouseButton::Left, title_mouse_down);
+    bar
         // macOS draws its traffic lights here.
-        .child(drag_area(div().h_full().w(px(if mac { 78. } else { 10. }))))
+        .child(div().flex_none().h_full().w(px(if mac { 78. } else { 10. })))
         .child(
-            drag_area(div().h_full().flex().items_center().pr_2()).child(
+            div().flex_none().h_full().flex().items_center().pr_2().child(
                 div()
                     .size(px(24.))
                     .flex()
@@ -169,6 +216,7 @@ pub fn render(app: &TezApp, _window: &mut Window, cx: &mut Context<TezApp>) -> i
                 .rounded(px(6.))
                 .text_color(rgb(TEXT_2))
                 .cursor(CursorStyle::PointingHand)
+                .occlude()
                 .hover(|s| s.bg(rgb(SELECTED)).text_color(rgb(TEXT)))
                 .child(gpui::svg().path("icons/plus.svg").size(px(16.)).text_color(rgb(TEXT_2)))
                 .on_click(cx.listener(|this, _, window, cx| {
@@ -176,9 +224,9 @@ pub fn render(app: &TezApp, _window: &mut Window, cx: &mut Context<TezApp>) -> i
                     this.open_palette(window, cx);
                 })),
         )
-        .child(drag_area(div().flex_1().h_full()))
+        .child(div().flex_1().h_full())
         .child(search)
-        .child(drag_area(div().w(px(if mac { 12. } else { 16. })).h_full()))
+        .child(div().flex_none().w(px(if mac { 12. } else { 16. })).h_full())
         .when(!mac, |d| {
             d.child(win_button("win-min", "minus", WindowControlArea::Min, false))
                 .child(win_button("win-max", "square", WindowControlArea::Max, false))

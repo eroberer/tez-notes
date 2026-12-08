@@ -31,6 +31,12 @@ gpui = { workspace = true, features = ["test-support"] }
 [build-dependencies]
 embed-resource = "3.0.12"
 
+[target."cfg(target_os = \"macos\")".dependencies]
+# Moving the window from the custom title bar (GPUI 0.2.2 has no window move
+# on macOS). Both are already GPUI dependencies.
+objc = "0.2"
+raw-window-handle = "0.6"
+
 [target."cfg(windows)".dependencies]
 tauri-winrt-notification = "0.8.1"
 # Message box for errors that stop the app (release builds have no console).

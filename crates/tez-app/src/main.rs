@@ -76,9 +76,8 @@ fn main() {
             }
         })
         .detach();
-        let bounds = Bounds::centered(None, size(px(1360.), px(860.)), cx);
         let options = WindowOptions {
-            window_bounds: Some(WindowBounds::Windowed(bounds)),
+            window_bounds: Some(initial_bounds(cx)),
             // The app draws its own title bar (tabs, search, window buttons).
             titlebar: Some(TitlebarOptions {
                 title: Some("Tez".into()),
@@ -94,4 +93,22 @@ fn main() {
         }
         cx.activate(true);
     });
+}
+
+/// The default window size, centered on the main screen. A screen too small
+/// for it gets a maximized window, with a restore size that fits.
+fn initial_bounds(cx: &App) -> WindowBounds {
+    let want = size(px(1360.), px(860.));
+    let Some(display) = cx.primary_display() else {
+        return WindowBounds::Windowed(Bounds::centered(None, want, cx));
+    };
+    let screen = display.bounds();
+    // Room for the taskbar (Windows) or menu bar and Dock (macOS).
+    let room = size(screen.size.width - px(48.), screen.size.height - px(120.));
+    if want.width <= room.width && want.height <= room.height {
+        WindowBounds::Windowed(Bounds::centered_at(screen.center(), want))
+    } else {
+        let fit = size(want.width.min(room.width), want.height.min(room.height));
+        WindowBounds::Maximized(Bounds::centered_at(screen.center(), fit))
+    }
 }

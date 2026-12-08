@@ -5608,6 +5608,8 @@ dependencies = [
  "arboard",
  "embed-resource",
  "gpui",
+ "objc",
+ "raw-window-handle",
  "tauri-winrt-notification",
  "tez-core",
  "tez-text",
