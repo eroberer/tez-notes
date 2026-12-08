@@ -82,7 +82,8 @@ Phase 3 (UI to the screen designs): custom title bar with tabs, sidebar (Today/O
 - Page links `[[Title]]` are drawn as a shaded chip (web links `[label](url)` stay underlined). A click opens the page (a missing page is created in the same notebook); with the caret already inside the link, the click edits it. Clicks on the empty page around the text (anywhere but linked cards and attachments) put the caret at the nearest line end, or the end of the page below the last line. Opening a page focuses the editor with the caret at the end of the text (a new untitled page focuses the title instead).
 - Fonts are bundled (`assets/fonts`, OFL; license texts ship in the release zips): Inter (UI), JetBrains Mono NL (code; no ligatures so the caret stays inside `->`), Newsreader italic (logo). App icon: `assets/icon` (`render.swift` regenerates it); `build.rs` embeds `tez.ico` into tez.exe (GPUI loads icon resource 1).
 - `.cargo/config.toml` links the MSVC C runtime statically (`+crt-static`) so tez.exe runs without the VC++ Redistributable. The release workflow runs `cargo test --workspace` before building.
-- Windows-only code (toast, icon resource) is not compiled on macOS: check it with the release workflow (`workflow_dispatch`).
+- Errors that stop the app (`fatal.rs`): no Documents folder, folders not created, database not opened, window not opened, and panics show a message box on Windows (`windows-sys` MessageBoxW; stderr on macOS) in the system language (the store isn't open yet), then the app quits. Panics are also appended to `crash.log` next to `tez.db`. Don't use `expect`/`unwrap` for things that can fail on a user's machine.
+- Windows-only code (toast, icon resource, message box) is not compiled on macOS: check it with the release workflow (`workflow_dispatch`).
 
 ## Next steps
 

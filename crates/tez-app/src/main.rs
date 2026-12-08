@@ -3,33 +3,53 @@
 
 mod app;
 mod assets;
+mod fatal;
 mod i18n;
 mod notify;
 mod theme;
 mod ui;
+
+use std::path::{Path, PathBuf};
 
 use gpui::{point, px, size, App, AppContext, Application, Bounds, TitlebarOptions, WindowBounds, WindowOptions};
 use tez_core::seed::{seed_first_run, Lang};
 use tez_core::{backup, time::now_ms, DataDirs, Store};
 
 fn main() {
+    // Errors before and after the window opens are shown in a message box
+    // (Windows) instead of closing the app without a word.
+    fatal::install_panic_hook();
+    // The store isn't open yet: first messages use the system language.
+    let sys_lang = i18n::system_lang();
+    fatal::set_lang(sys_lang);
+    let t = i18n::labels(sys_lang);
+
     // TEZ_DATA_DIR points the app at another folder (testing, portable use).
     let mut dirs = match std::env::var_os("TEZ_DATA_DIR") {
         Some(root) => DataDirs::under(std::path::Path::new(&root)),
-        None => DataDirs::default_location().expect("Documents folder not found"),
+        None => DataDirs::default_location().unwrap_or_else(|e| fatal::exit_with(&i18n::error_text(t, e))),
     };
     // Folders moved in Settings.
     if let Some(file) = app::locations_path() {
         dirs.apply_locations(&file);
     }
-    dirs.create_all().expect("could not create Tez folders");
-    let mut store = Store::open(&dirs.db_file).expect("could not open the database");
+    let db_dir = dirs.db_file.parent().map(Path::to_path_buf).unwrap_or_else(|| PathBuf::from("."));
+    for dir in [&db_dir, &dirs.attachments, &dirs.backups] {
+        if let Err(e) = std::fs::create_dir_all(dir) {
+            fatal::exit_with(&fatal::message(t.fatal_folders, Some(dir), &i18n::error_text(t, e)));
+        }
+    }
+    fatal::set_log_dir(&db_dir);
+    let mut store = Store::open(&dirs.db_file).unwrap_or_else(|e| {
+        fatal::exit_with(&fatal::message(t.fatal_database, Some(&dirs.db_file), &i18n::error_text(t, e)))
+    });
 
     let lang = match store.setting("lang").ok().flatten().as_deref() {
         Some("en") => Lang::En,
         Some("tr") => Lang::Tr,
-        _ => i18n::system_lang(),
+        _ => sys_lang,
     };
+    fatal::set_lang(lang);
     let first_run = seed_first_run(&mut store, lang).unwrap_or(false);
     let _ = store.purge_trash(now_ms());
     // A failed backup must never stop the app from opening.
@@ -60,8 +80,10 @@ fn main() {
             window_min_size: Some(size(px(900.), px(560.))),
             ..Default::default()
         };
-        cx.open_window(options, |window, cx| cx.new(|cx| app::TezApp::new(store, dirs, lang, first_run, window, cx)))
-            .expect("could not open the window");
+        let opened = cx.open_window(options, |window, cx| cx.new(|cx| app::TezApp::new(store, dirs, lang, first_run, window, cx)));
+        if let Err(e) = opened {
+            fatal::exit_with(&fatal::message(i18n::labels(lang).fatal_window, None, &e.to_string()));
+        }
         cx.activate(true);
     });
 }

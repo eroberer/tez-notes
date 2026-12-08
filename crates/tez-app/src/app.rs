@@ -433,22 +433,12 @@ impl TezApp {
         cx.notify();
     }
 
-    /// Run a store operation; keep its error for display instead of panicking.
     /// An error in the interface language, with the system's detail.
     pub fn error_text(&self, e: impl Into<tez_core::Error>) -> String {
-        use tez_core::Error::*;
-        let t = self.t();
-        match e.into() {
-            Sqlite(e) => format!("{}: {e}", t.err_database),
-            Io(e) => format!("{}: {e}", t.err_file),
-            Zip(e) => format!("{}: zip: {e}", t.err_file),
-            NoDocumentsDir => t.err_no_documents.to_string(),
-            InvalidBackup(_) => t.err_backup.to_string(),
-            NotFound => t.err_not_found.to_string(),
-            EmptyName => t.err_empty_name.to_string(),
-        }
+        crate::i18n::error_text(self.t(), e)
     }
 
+    /// Run a store operation; keep its error for display instead of panicking.
     pub fn run<T>(&mut self, cx: &mut Context<Self>, f: impl FnOnce(&mut Store) -> tez_core::Result<T>) -> Option<T> {
         match f(&mut self.store) {
             Ok(v) => {

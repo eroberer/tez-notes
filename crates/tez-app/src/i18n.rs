@@ -154,6 +154,11 @@ pub struct Labels {
     pub err_no_documents: &'static str,
     pub err_not_found: &'static str,
     pub err_empty_name: &'static str,
+    // errors that stop the app (message box)
+    pub fatal_folders: &'static str,
+    pub fatal_database: &'static str,
+    pub fatal_window: &'static str,
+    pub fatal_crash: &'static str,
     // find bar
     pub find_in_page: &'static str,
     pub replace_with: &'static str,
@@ -301,6 +306,10 @@ pub const TR: Labels = Labels {
     err_no_documents: "Belgeler klasörü bulunamadı",
     err_not_found: "Bulunamadı",
     err_empty_name: "Ad boş olamaz",
+    fatal_folders: "Tez klasörü oluşturulamadı",
+    fatal_database: "Veritabanı açılamadı",
+    fatal_window: "Tez penceresi açılamadı",
+    fatal_crash: "Tez beklenmeyen bir hata nedeniyle kapandı",
     find_in_page: "Notta bul",
     replace_with: "Yerine",
     replace: "Değiştir",
@@ -447,6 +456,10 @@ pub const EN: Labels = Labels {
     err_no_documents: "The Documents folder could not be found",
     err_not_found: "Not found",
     err_empty_name: "A name cannot be empty",
+    fatal_folders: "Could not create a Tez folder",
+    fatal_database: "Could not open the database",
+    fatal_window: "Could not open the Tez window",
+    fatal_crash: "Tez stopped because of an unexpected error",
     find_in_page: "Find in page",
     replace_with: "Replace with",
     replace: "Replace",
@@ -461,6 +474,20 @@ pub fn labels(lang: Lang) -> &'static Labels {
 }
 
 /// Turkish if the system language is Turkish, English otherwise.
+/// An error in the interface language, with the system's detail.
+pub fn error_text(t: &Labels, e: impl Into<tez_core::Error>) -> String {
+    use tez_core::Error::*;
+    match e.into() {
+        Sqlite(e) => format!("{}: {e}", t.err_database),
+        Io(e) => format!("{}: {e}", t.err_file),
+        Zip(e) => format!("{}: zip: {e}", t.err_file),
+        NoDocumentsDir => t.err_no_documents.to_string(),
+        InvalidBackup(_) => t.err_backup.to_string(),
+        NotFound => t.err_not_found.to_string(),
+        EmptyName => t.err_empty_name.to_string(),
+    }
+}
+
 pub fn system_lang() -> Lang {
     let vars = ["LANG", "LC_ALL", "LC_MESSAGES"];
     let is_tr = vars.iter().filter_map(|v| std::env::var(v).ok()).any(|v| v.to_lowercase().starts_with("tr"));
