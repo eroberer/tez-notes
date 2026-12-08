@@ -8,6 +8,7 @@ pub mod backup;
 pub mod db;
 pub mod error;
 pub mod import;
+pub mod lock;
 pub mod model;
 pub mod paths;
 pub mod relocate;
@@ -16,6 +17,7 @@ pub mod store;
 pub mod time;
 
 pub use error::{Error, Result};
+pub use lock::DataLock;
 pub use model::*;
 pub use paths::DataDirs;
 pub use store::Store;

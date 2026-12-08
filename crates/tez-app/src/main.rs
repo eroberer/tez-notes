@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 
 use gpui::{point, px, size, App, AppContext, Application, Bounds, TitlebarOptions, WindowBounds, WindowOptions};
 use tez_core::seed::{seed_first_run, Lang};
-use tez_core::{backup, time::now_ms, DataDirs, Store};
+use tez_core::{backup, time::now_ms, DataDirs, DataLock, Store};
 
 fn main() {
     // Errors before and after the window opens are shown in a message box
@@ -40,6 +40,12 @@ fn main() {
         }
     }
     fatal::set_log_dir(&db_dir);
+    // Held until the app quits: a second Tez on the same data stops here.
+    let lock = match DataLock::acquire(&dirs.db_file) {
+        Ok(lock) => lock,
+        Err(tez_core::Error::AlreadyOpen) => fatal::exit_with(&fatal::message(t.already_open, Some(&db_dir), "")),
+        Err(e) => fatal::exit_with(&fatal::message(t.fatal_database, Some(&dirs.db_file), &i18n::error_text(t, e))),
+    };
     let mut store = Store::open(&dirs.db_file).unwrap_or_else(|e| {
         fatal::exit_with(&fatal::message(t.fatal_database, Some(&dirs.db_file), &i18n::error_text(t, e)))
     });
@@ -80,7 +86,7 @@ fn main() {
             window_min_size: Some(size(px(900.), px(560.))),
             ..Default::default()
         };
-        let opened = cx.open_window(options, |window, cx| cx.new(|cx| app::TezApp::new(store, dirs, lang, first_run, window, cx)));
+        let opened = cx.open_window(options, |window, cx| cx.new(|cx| app::TezApp::new(store, dirs, lang, first_run, window, cx).with_lock(lock)));
         if let Err(e) = opened {
             fatal::exit_with(&fatal::message(i18n::labels(lang).fatal_window, None, &e.to_string()));
         }

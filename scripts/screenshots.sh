@@ -35,6 +35,8 @@ for theme in light dark; do
     rm -rf "$WORK/data"
     cargo run -q -p tez-core --example demo_data -- "$WORK/data" $theme >/dev/null
     pkill -x tez 2>/dev/null || true
+    # The data folder stays locked until the previous app has exited.
+    while pgrep -x tez >/dev/null; do sleep 0.2; done
     shot=$scene
     [ "$scene" = notes-menu ] && shot=menu
     TEZ_SHOT=$shot TEZ_DATA_DIR="$WORK/data" ./target/debug/tez >/dev/null 2>&1 &

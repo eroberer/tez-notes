@@ -13,7 +13,7 @@ use gpui::{
 };
 use tez_core::seed::Lang;
 use tez_core::time::{local_day_bounds, now_ms};
-use tez_core::{backup, import, relocate, DataDirs, Id, Store};
+use tez_core::{backup, import, relocate, DataDirs, DataLock, Id, Store};
 use tez_text::PageKind;
 
 use crate::i18n::{labels, Labels};
@@ -113,6 +113,8 @@ pub enum Confirm {
 pub struct TezApp {
     pub store: Store,
     pub dirs: DataDirs,
+    /// Lock on the database folder, held until the app quits (none in tests).
+    lock: Option<DataLock>,
     pub lang: Lang,
     pub focus: FocusHandle,
     pub tabs: Vec<View>,
@@ -181,6 +183,7 @@ impl TezApp {
         let mut app = Self {
             store,
             dirs,
+            lock: None,
             lang,
             focus: cx.focus_handle(),
             tabs: vec![View::Empty],
@@ -214,6 +217,12 @@ impl TezApp {
         #[cfg(debug_assertions)]
         app.screenshot_view(window, cx);
         app
+    }
+
+    /// Keep the database folder's lock for as long as the app runs.
+    pub fn with_lock(mut self, lock: DataLock) -> Self {
+        self.lock = Some(lock);
+        self
     }
 
     pub fn t(&self) -> &'static Labels {
@@ -948,6 +957,19 @@ impl TezApp {
                     cx.notify();
                     return;
                 }
+                // The new folder is locked before anything is copied, so a
+                // Tez already working there is not overwritten.
+                let new_lock = match &self.lock {
+                    Some(_) => match std::fs::create_dir_all(dir).map_err(Into::into).and_then(|_| DataLock::acquire(&to)) {
+                        Ok(l) => Some(l),
+                        Err(e) => {
+                            self.error = Some(self.error_text(e));
+                            cx.notify();
+                            return;
+                        }
+                    },
+                    None => None,
+                };
                 self.leave_view(cx);
                 let Ok(placeholder) = Store::open_in_memory() else { return };
                 let store = std::mem::replace(&mut self.store, placeholder);
@@ -955,11 +977,22 @@ impl TezApp {
                     Ok(s) => {
                         self.store = s;
                         self.dirs.db_file = to;
+                        if let Some(l) = new_lock {
+                            if let Some(old_lock) = self.lock.replace(l) {
+                                old_lock.remove();
+                            }
+                        }
+                        if let Some(dir) = self.dirs.db_file.parent() {
+                            crate::fatal::set_log_dir(dir);
+                        }
                     }
                     Err(b) => {
                         let (s, e) = *b;
                         self.store = s;
                         self.error = Some(self.error_text(e));
+                        if let Some(l) = new_lock {
+                            l.remove();
+                        }
                     }
                 }
                 self.enter_view(cx);

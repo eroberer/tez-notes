@@ -159,6 +159,7 @@ pub struct Labels {
     pub fatal_database: &'static str,
     pub fatal_window: &'static str,
     pub fatal_crash: &'static str,
+    pub already_open: &'static str,
     // find bar
     pub find_in_page: &'static str,
     pub replace_with: &'static str,
@@ -310,6 +311,7 @@ pub const TR: Labels = Labels {
     fatal_database: "Veritabanı açılamadı",
     fatal_window: "Tez penceresi açılamadı",
     fatal_crash: "Tez beklenmeyen bir hata nedeniyle kapandı",
+    already_open: "Tez zaten açık",
     find_in_page: "Notta bul",
     replace_with: "Yerine",
     replace: "Değiştir",
@@ -460,6 +462,7 @@ pub const EN: Labels = Labels {
     fatal_database: "Could not open the database",
     fatal_window: "Could not open the Tez window",
     fatal_crash: "Tez stopped because of an unexpected error",
+    already_open: "Tez is already open",
     find_in_page: "Find in page",
     replace_with: "Replace with",
     replace: "Replace",
@@ -485,6 +488,7 @@ pub fn error_text(t: &Labels, e: impl Into<tez_core::Error>) -> String {
         InvalidBackup(_) => t.err_backup.to_string(),
         NotFound => t.err_not_found.to_string(),
         EmptyName => t.err_empty_name.to_string(),
+        AlreadyOpen => t.already_open.to_string(),
     }
 }
 

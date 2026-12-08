@@ -16,6 +16,8 @@ pub enum Error {
     NotFound,
     #[error("a name cannot be empty")]
     EmptyName,
+    #[error("Tez is already open with this data")]
+    AlreadyOpen,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
