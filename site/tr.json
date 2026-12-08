@@ -33,6 +33,7 @@
   "offline_p": "Sıkı güvenlik duvarlarının ardındaki iş bilgisayarları, kısıtlı ağlardaki ofis makineleri, internete nadiren bağlanan cihazlar. Tez'in internete hiç ihtiyacı yok: yazı tipleri, simgeler ve geri kalan her şey indirdiğiniz dosyanın içinde. USB bellekle taşıyın; her yerde aynı şekilde çalışır.",
   "get_h": "Tez'i indirin.",
   "get_p": "Sürüm {version}. Zip'i indirin, açın, çalıştırın. Kurulum yok, yönetici izni gerekmez.",
+  "get_win": "Windows: Zip engellenirse sağ tıklayıp Özellikler'i açın, Engellemeyi kaldır kutusunu işaretleyin, sonra açın (ya da PowerShell'de Unblock-File çalıştırın). SmartScreen uyarısında Ek bilgi'yi, ardından Yine de çalıştır'ı seçin. Şirket politikası (AppLocker, WDAC) Tez'i engelliyorsa BT ekibiniz dosya hash'iyle (sürümler imzalandığında yayıncı kuralıyla) izin verebilir ya da Tez'i <a href=\"https://github.com/eroberer/tez-notes#building-from-source\">kaynak koddan derleyebilirsiniz</a>.",
   "t_win": "10 ve 11, 64-bit",
   "t_src": "Kaynak kod",
   "footer_meaning": "“Tez”, Türkçede “çabuk” demek.",

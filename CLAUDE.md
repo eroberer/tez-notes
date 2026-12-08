@@ -90,6 +90,6 @@ Phase 3 (UI to the screen designs): custom title bar with tabs, sidebar (Today/O
 
 ## Next steps
 
-1. Check on Windows: toast shows (under PowerShell's name, since the portable exe has no AppUserModelID), exe/taskbar icon, HTML paste from Word/Outlook and "Copy for Outlook/Word".
+1. Check on Windows: toast shows (under PowerShell's name, since the portable exe has no AppUserModelID), exe/taskbar icon, HTML paste from Word/Outlook and "Copy for Outlook/Word", the error message box (e.g. start a second copy: "Tez zaten açık"), and the first-launch steps in README (Unblock, SmartScreen).
 2. PDF export (v1.x).
 3. Card archive from the board (context menu) if wanted; images: resize handles / web images are not loaded (no network).

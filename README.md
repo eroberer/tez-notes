@@ -69,7 +69,11 @@ Get the latest version from the [Releases page](https://github.com/eroberer/tez-
 | Windows 10 and 11 (64-bit) | `tez-<version>-windows-x64.zip` |
 | macOS 12+ on Apple Silicon | `tez-<version>-macos-arm64.zip` |
 
-**Windows:** unzip and run `tez.exe`. No installer and no admin rights needed.
+**Windows:** unzip and run `tez.exe`. No installer and no admin rights needed. On the first launch:
+
+- If Windows blocks the downloaded zip, right-click it, open **Properties**, tick **Unblock**, then unzip it. Or run `Unblock-File .\tez-*.zip` in PowerShell.
+- If SmartScreen shows a warning, choose **More info**, then **Run anyway**.
+- If company policy (AppLocker or WDAC) blocks Tez, your IT team can allow it with a file hash rule (or a publisher rule once releases are signed), or you can [build Tez from source](#building-from-source).
 
 **macOS:** unzip and move `Tez.app` to Applications. Until the app is signed, macOS may block the first launch. In that case, right-click `Tez.app` and choose **Open**.
 
