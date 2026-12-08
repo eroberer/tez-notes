@@ -160,6 +160,7 @@ pub struct Labels {
     pub fatal_window: &'static str,
     pub fatal_crash: &'static str,
     pub already_open: &'static str,
+    pub newer_data: &'static str,
     // find bar
     pub find_in_page: &'static str,
     pub replace_with: &'static str,
@@ -312,6 +313,7 @@ pub const TR: Labels = Labels {
     fatal_window: "Tez penceresi açılamadı",
     fatal_crash: "Tez beklenmeyen bir hata nedeniyle kapandı",
     already_open: "Tez zaten açık",
+    newer_data: "Bu veri daha yeni bir Tez sürümüyle oluşturulmuş, lütfen Tez'i güncelleyin.",
     find_in_page: "Notta bul",
     replace_with: "Yerine",
     replace: "Değiştir",
@@ -463,6 +465,7 @@ pub const EN: Labels = Labels {
     fatal_window: "Could not open the Tez window",
     fatal_crash: "Tez stopped because of an unexpected error",
     already_open: "Tez is already open",
+    newer_data: "This data was made by a newer version of Tez. Please update Tez.",
     find_in_page: "Find in page",
     replace_with: "Replace with",
     replace: "Replace",
@@ -489,6 +492,7 @@ pub fn error_text(t: &Labels, e: impl Into<tez_core::Error>) -> String {
         NotFound => t.err_not_found.to_string(),
         EmptyName => t.err_empty_name.to_string(),
         AlreadyOpen => t.already_open.to_string(),
+        NewerSchema { .. } => t.newer_data.to_string(),
     }
 }
 

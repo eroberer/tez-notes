@@ -18,6 +18,8 @@ pub enum Error {
     EmptyName,
     #[error("Tez is already open with this data")]
     AlreadyOpen,
+    #[error("this data was made by a newer Tez (schema {found}, this version reads up to {supported})")]
+    NewerSchema { found: i64, supported: i64 },
 }
 
 pub type Result<T> = std::result::Result<T, Error>;

@@ -46,9 +46,11 @@ fn main() {
         Err(tez_core::Error::AlreadyOpen) => fatal::exit_with(&fatal::message(t.already_open, Some(&db_dir), "")),
         Err(e) => fatal::exit_with(&fatal::message(t.fatal_database, Some(&dirs.db_file), &i18n::error_text(t, e))),
     };
-    let mut store = Store::open(&dirs.db_file).unwrap_or_else(|e| {
-        fatal::exit_with(&fatal::message(t.fatal_database, Some(&dirs.db_file), &i18n::error_text(t, e)))
-    });
+    let mut store = match Store::open(&dirs.db_file) {
+        Ok(store) => store,
+        Err(tez_core::Error::NewerSchema { .. }) => fatal::exit_with(&fatal::message(t.newer_data, Some(&dirs.db_file), "")),
+        Err(e) => fatal::exit_with(&fatal::message(t.fatal_database, Some(&dirs.db_file), &i18n::error_text(t, e))),
+    };
 
     let lang = match store.setting("lang").ok().flatten().as_deref() {
         Some("en") => Lang::En,

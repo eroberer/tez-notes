@@ -77,8 +77,16 @@ pub fn validate_zip(path: &Path) -> Result<()> {
     if !manifest.starts_with(MANIFEST_HEADER) {
         return Err(Error::InvalidBackup("unknown format".into()));
     }
-    zip.by_name("tez.db").map_err(|_| Error::InvalidBackup("database missing".into()))?;
-    Ok(())
+    let mut db = zip.by_name("tez.db").map_err(|_| Error::InvalidBackup("database missing".into()))?;
+    // A backup from a newer Tez can't be restored into this one. The
+    // version is `PRAGMA user_version`: 4 bytes at offset 60 of the header.
+    let mut header = [0u8; 100];
+    db.read_exact(&mut header).map_err(|_| Error::InvalidBackup("database too short".into()))?;
+    if !header.starts_with(b"SQLite format 3\0") {
+        return Err(Error::InvalidBackup("database unreadable".into()));
+    }
+    let version = i32::from_be_bytes([header[60], header[61], header[62], header[63]]);
+    crate::db::check_version(version.into())
 }
 
 /// Replace the current data with a backup.
@@ -192,6 +200,29 @@ mod tests {
         let names: Vec<_> = store.notebooks().unwrap().into_iter().map(|n| n.name).collect();
         assert_eq!(names, vec!["İş"]);
         assert_eq!(fs::read(dirs.attachments.join("a.pdf")).unwrap(), b"pdf");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn newer_backups_are_not_restored() {
+        let root = temp_root("newer");
+        let dirs = DataDirs::under(&root);
+        dirs.create_all().unwrap();
+        let store = Store::open(&dirs.db_file).unwrap();
+        store.create_notebook("Yeni sürüm").unwrap();
+        // Pretend a newer Tez wrote this backup.
+        store.connection().pragma_update(None, "user_version", crate::db::SCHEMA_VERSION + 1).unwrap();
+        let zip_path = root.join("newer.zip");
+        export_zip(&store, &dirs, &zip_path).unwrap();
+        store.connection().pragma_update(None, "user_version", crate::db::SCHEMA_VERSION).unwrap();
+        store.create_notebook("Şimdiki").unwrap();
+
+        assert!(matches!(validate_zip(&zip_path), Err(Error::NewerSchema { .. })));
+        assert!(matches!(restore_zip(&zip_path, &dirs, store), Err(Error::NewerSchema { .. })));
+        // Nothing was replaced and no safety backup was needed.
+        let store = Store::open(&dirs.db_file).unwrap();
+        assert!(store.notebooks().unwrap().iter().any(|n| n.name == "Şimdiki"));
+        assert!(fs::read_dir(&dirs.backups).unwrap().next().is_none());
         let _ = fs::remove_dir_all(&root);
     }
 
