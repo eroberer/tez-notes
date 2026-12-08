@@ -161,6 +161,7 @@ pub struct Labels {
     pub fatal_crash: &'static str,
     pub already_open: &'static str,
     pub newer_data: &'static str,
+    pub save_failed: &'static str,
     // find bar
     pub find_in_page: &'static str,
     pub replace_with: &'static str,
@@ -314,6 +315,7 @@ pub const TR: Labels = Labels {
     fatal_crash: "Tez beklenmeyen bir hata nedeniyle kapandı",
     already_open: "Tez zaten açık",
     newer_data: "Bu veri daha yeni bir Tez sürümüyle oluşturulmuş, lütfen Tez'i güncelleyin.",
+    save_failed: "Son değişiklikler kaydedilemedi",
     find_in_page: "Notta bul",
     replace_with: "Yerine",
     replace: "Değiştir",
@@ -466,6 +468,7 @@ pub const EN: Labels = Labels {
     fatal_crash: "Tez stopped because of an unexpected error",
     already_open: "Tez is already open",
     newer_data: "This data was made by a newer version of Tez. Please update Tez.",
+    save_failed: "The latest changes could not be saved",
     find_in_page: "Find in page",
     replace_with: "Replace with",
     replace: "Replace",

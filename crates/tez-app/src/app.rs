@@ -164,7 +164,12 @@ impl TezApp {
         theme::set_light(store.setting("theme").ok().flatten().as_deref() != Some("dark"));
         // Unsaved text is written when the app quits.
         let quit_sub = cx.on_app_quit(|this: &mut Self, cx| {
-            this.flush_editor(cx);
+            // The window is going away, so a failed save is shown in a
+            // message box instead of the error bar.
+            if !this.flush_editor(cx) {
+                let detail = this.error.clone().unwrap_or_default();
+                crate::fatal::show(&crate::fatal::message(this.t().save_failed, None, &detail));
+            }
             async {}
         });
         // Alarms already due at launch: listed once, except the sample card
@@ -360,9 +365,14 @@ impl TezApp {
         });
         let title = cx.new(|cx| TextInput::new(self.t().untitled, cx).with_size(30.).with_bold().with_text(page.title.clone()));
         let editor_sub = cx.subscribe(&editor, |this, editor, ev: &EditorEvent, cx| match ev {
-            EditorEvent::Save(body) => {
+            EditorEvent::Save { revision, body } => {
                 let id = editor.read(cx).page_id;
-                this.run(cx, |s| s.save_page_body(id, body));
+                let revision = *revision;
+                // A failed save leaves the page unsaved: the next autosave
+                // tries again and the error stays on screen.
+                if this.run(cx, |s| s.save_page_body(id, body)).is_some() {
+                    editor.update(cx, |e, _| e.mark_saved(revision));
+                }
             }
             EditorEvent::LinkQuery(q) => {
                 let own = editor.read(cx).page_id;
@@ -426,15 +436,21 @@ impl TezApp {
         self._page_subs = vec![editor_sub, title_sub];
     }
 
-    /// Save the open page now if it has unsaved changes.
-    pub fn flush_editor(&mut self, cx: &mut Context<Self>) {
+    /// Save the open page now if it has unsaved changes. False if saving
+    /// failed (the error is in `self.error`).
+    pub fn flush_editor(&mut self, cx: &mut Context<Self>) -> bool {
         let Some(editor) = self.editor.clone() else {
-            return;
+            return true;
         };
-        let (id, body) = editor.update(cx, |e, _| (e.page_id, e.take_unsaved()));
-        if let Some(body) = body {
-            self.run(cx, |s| s.save_page_body(id, &body));
+        let (id, unsaved) = editor.update(cx, |e, _| (e.page_id, e.take_unsaved()));
+        let Some((revision, body)) = unsaved else {
+            return true;
+        };
+        if self.run(cx, |s| s.save_page_body(id, &body)).is_none() {
+            return false;
         }
+        editor.update(cx, |e, _| e.mark_saved(revision));
+        true
     }
 
     pub fn focus_later(&mut self, handle: FocusHandle, cx: &mut Context<Self>) {

@@ -175,3 +175,40 @@ fn plain_pages_keep_markdown_characters(cx: &mut TestAppContext) {
     type_text(&fx, cx, "# değil başlık");
     assert_eq!(saved_body(&fx, cx, 0), "satır 1\n\n# değil başlık\n");
 }
+
+#[gpui::test]
+fn failed_save_keeps_the_page_unsaved(cx: &mut TestAppContext) {
+    let (fx, cx) = setup(cx, &[("A", PageKind::Rich, ""), ("B", PageKind::Rich, "")]);
+    // Every page write fails until the trigger is dropped (a full disk, say).
+    let fail = |fx: &Fixture, cx: &mut VisualTestContext, on: bool| {
+        fx.app.read_with(cx, |app, _| {
+            let sql = if on {
+                "CREATE TEMP TRIGGER no_save BEFORE UPDATE ON pages BEGIN SELECT RAISE(ABORT, 'disk full'); END;"
+            } else {
+                "DROP TRIGGER temp.no_save;"
+            };
+            app.store.connection().execute_batch(sql).unwrap();
+        })
+    };
+    fail(&fx, cx, true);
+    type_text(&fx, cx, "taslak");
+    assert_eq!(saved_body(&fx, cx, 0), "");
+    assert!(fx.app.read_with(cx, |app, _| app.error.is_some()));
+    assert!(editor(&fx, cx).read_with(cx, |e, _| e.is_dirty()));
+
+    // The next autosave tries again and succeeds.
+    fail(&fx, cx, false);
+    type_text(&fx, cx, "!");
+    assert_eq!(saved_body(&fx, cx, 0), "taslak!\n");
+    assert!(!editor(&fx, cx).read_with(cx, |e, _| e.is_dirty()));
+    assert!(fx.app.read_with(cx, |app, _| app.error.is_none()));
+
+    // A save that fails on leaving the page is not reported as done.
+    fail(&fx, cx, true);
+    type_text(&fx, cx, "?");
+    assert!(!fx.app.update(cx, |app, cx| app.flush_editor(cx)));
+    assert!(editor(&fx, cx).read_with(cx, |e, _| e.is_dirty()));
+    fail(&fx, cx, false);
+    assert!(fx.app.update(cx, |app, cx| app.flush_editor(cx)));
+    assert_eq!(saved_body(&fx, cx, 0), "taslak!?\n");
+}

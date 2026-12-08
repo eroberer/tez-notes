@@ -157,8 +157,10 @@ pub enum Format {
 }
 
 pub enum EditorEvent {
-    /// The page body to store.
-    Save(String),
+    /// The page body to store, as of `revision`. The app calls
+    /// `mark_saved(revision)` once it is stored; until then the page stays
+    /// unsaved and the next autosave or flush tries again.
+    Save { revision: u64, body: String },
     /// The cursor is in an unfinished `[[...`: suggest pages for this text.
     LinkQuery(String),
     /// Open the page a `[[link]]` points to.
@@ -464,19 +466,29 @@ impl PageEditor {
         }
     }
 
-    /// The body if it changed since the last save; marks it saved.
-    pub fn take_unsaved(&mut self) -> Option<String> {
+    /// The revision and body if the text changed since the last save. It
+    /// counts as saved only after `mark_saved`.
+    pub fn take_unsaved(&mut self) -> Option<(u64, String)> {
         self.save_task = None;
         if self.doc.revision == self.saved_revision {
             return None;
         }
-        self.saved_revision = self.doc.revision;
-        Some(self.body())
+        Some((self.doc.revision, self.body()))
+    }
+
+    /// The text as of `revision` is stored. Later edits stay unsaved.
+    pub fn mark_saved(&mut self, revision: u64) {
+        self.saved_revision = revision;
+    }
+
+    #[cfg(test)]
+    pub fn is_dirty(&self) -> bool {
+        self.doc.revision != self.saved_revision
     }
 
     fn flush(&mut self, cx: &mut Context<Self>) {
-        if let Some(body) = self.take_unsaved() {
-            cx.emit(EditorEvent::Save(body));
+        if let Some((revision, body)) = self.take_unsaved() {
+            cx.emit(EditorEvent::Save { revision, body });
         }
     }
 
