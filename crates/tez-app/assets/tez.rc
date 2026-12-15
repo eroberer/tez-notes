@@ -1,2 +1,38 @@
 // Windows resources. GPUI uses icon 1 for the window and taskbar.
+// This file is UTF-8 (the copyright line has "Ş").
+#pragma code_page(65001)
+
+// TEZ_VERSION_NUM and TEZ_VERSION_STR, written by build.rs from the
+// workspace version in Cargo.toml.
+#include "tez_version.h"
+
 1 ICON "icon/tez.ico"
+
+1 VERSIONINFO
+FILEVERSION     TEZ_VERSION_NUM
+PRODUCTVERSION  TEZ_VERSION_NUM
+FILEFLAGSMASK   0x3FL   // VS_FFI_FILEFLAGSMASK
+FILEFLAGS       0x0L
+FILEOS          0x40004L // VOS_NT_WINDOWS32
+FILETYPE        0x1L    // VFT_APP
+FILESUBTYPE     0x0L
+BEGIN
+    BLOCK "StringFileInfo"
+    BEGIN
+        BLOCK "040904B0" // U.S. English, Unicode
+        BEGIN
+            VALUE "CompanyName",      "Tez"
+            VALUE "FileDescription",  "Tez"
+            VALUE "FileVersion",      TEZ_VERSION_STR
+            VALUE "InternalName",     "tez"
+            VALUE "LegalCopyright",   "Copyright (c) 2026 Fatih Şimşek"
+            VALUE "OriginalFilename", "tez.exe"
+            VALUE "ProductName",      "Tez"
+            VALUE "ProductVersion",   TEZ_VERSION_STR
+        END
+    END
+    BLOCK "VarFileInfo"
+    BEGIN
+        VALUE "Translation", 0x0409, 1200
+    END
+END
