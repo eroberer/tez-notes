@@ -64,6 +64,15 @@ Any change to what the app looks like or does must be checked against the public
 - `docs/screenshots/*.webp`: retake with `PYTHON=<venv python with Pillow> scripts/screenshots.sh [scene…]` (macOS, screen unlocked). It builds a debug app, fills a temp folder with `cargo run -p tez-core --example demo_data` (English by default, `SHOT_LANG=tr` for Turkish; light, then dark), opens each scene through the debug-only `TEZ_SHOT` hook (`TezApp::screenshot_view`, window always 1360×860) and writes `<scene>[-dark]-<960|1600|2720>.webp` plus `docs/og.jpg` (`scripts/site_images.py`: 2720 is the Retina capture, lossless; smaller sizes lossy q95). README uses the 2720 ones in a `<picture>` (dark variant for dark GitHub). If the window size changes, update `SHOT_SIZE` in `scripts/build_site.py`.
 - Version bumps: `Cargo.toml` (workspace), README, release.yml comment, then `python3 scripts/build_site.py` (the site reads the version from Cargo.toml).
 
+## Code signing
+
+Windows releases are signed through SignPath Foundation (free OSS signing); the public policy is `CODE_SIGNING.md`, linked from README and the site's download section and footer.
+
+- Flow (`release.yml`, Windows job, after Build): upload `tez.exe` only as an artifact (`upload-unsigned`) → `signpath/github-action-submit-signing-request@v3` waits up to 24 h for the manual approval → the signed `signed/tez.exe` replaces `target/x86_64-pc-windows-msvc/release/tez.exe` → `Get-AuthenticodeSignature` must say `Valid` and signer `SignPath Foundation`, or the job fails → Package (Windows).
+- Runs only when the `SIGNPATH_API_TOKEN` secret is set (job env `SIGNPATH_ENABLED`); without it the zip ships unsigned, as before.
+- Repository variables: `SIGNPATH_ORGANIZATION_ID`, `SIGNPATH_PROJECT_SLUG`, `SIGNPATH_SIGNING_POLICY_SLUG`. The workflow token needs `actions: read` so SignPath can fetch the artifact.
+- tez.exe carries a VERSIONINFO resource (`assets/tez.rc`); its FileVersion/ProductVersion come from the workspace version via `build.rs` (`tez_version.h` in `OUT_DIR`). Never type the version into `tez.rc`.
+
 ## Status
 
 Phase 1 (this commit): workspace, tez-text (tested), tez-core (schema, Store, search, links, alarms, archive, backup/restore, import decoding, seed), tez-app skeleton (sidebar, read-only page view with backlinks, board view with add card).
