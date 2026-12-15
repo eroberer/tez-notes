@@ -181,3 +181,5 @@ Issues and ideas are welcome. Please open an issue before starting work on a lar
 ## License
 
 Tez is released under the [MIT License](LICENSE). Bundled fonts (Inter, JetBrains Mono, Newsreader) are under the SIL Open Font License; their license texts ship in the `fonts` folder of each release.
+
+The licenses of everything built into Tez (fonts and Rust crates) are in [`THIRD_PARTY_LICENSES.txt`](crates/tez-app/assets/THIRD_PARTY_LICENSES.txt), which ships in each release and shows in the app under **Settings → About → License**.
