@@ -130,6 +130,8 @@ pub struct TezApp {
     pub menu: Option<Menu>,
     pub edit: Option<InlineEdit>,
     pub confirm: Option<Confirm>,
+    /// Settings → About → License dialog, on this tab.
+    pub license: Option<ui::license::LicenseTab>,
     pub palette: Option<Palette>,
     pub card: Option<CardDetail>,
     pub show_backlinks: bool,
@@ -202,6 +204,7 @@ impl TezApp {
             menu: None,
             edit: None,
             confirm: None,
+            license: None,
             palette: None,
             card: None,
             show_backlinks: true,
@@ -1132,6 +1135,8 @@ impl TezApp {
             self.menu = None;
         } else if self.confirm.is_some() {
             self.confirm = None;
+        } else if self.license.is_some() {
+            self.license = None;
         } else if self.palette.is_some() {
             self.palette = None;
         } else if self.card.is_some() {
@@ -1196,6 +1201,13 @@ impl TezApp {
                             if let Some(p) = &app.palette {
                                 p.input.clone().update(cx, |i, cx| i.set_text(query, cx));
                             }
+                        }
+                    }
+                    "license" | "license-third" => {
+                        app.show(View::Settings, cx);
+                        app.open_license(cx);
+                        if view == "license-third" {
+                            app.license = Some(ui::license::LicenseTab::ThirdParty);
                         }
                     }
                     _ => {}
@@ -1332,6 +1344,7 @@ impl Render for TezApp {
             .children(ui::palette::render(self, window, cx))
             .children(ui::overlays::render_missed(self, cx))
             .children(ui::overlays::render_confirm(self, cx))
+            .children(ui::license::render(self, cx))
             .children(ui::overlays::render_menu(self, cx))
             .children(self.toast.clone().map(|t| {
                 div().absolute().bottom(px(24.)).left_0().right_0().flex().justify_center().child(
