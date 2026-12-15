@@ -185,7 +185,7 @@ fn setting_row(label: &'static str, content: impl IntoElement) -> Div {
         .child(div().flex_1().min_w_0().flex().flex_col().items_start().gap_2().child(content))
 }
 
-fn segment(id: &'static str, label: &'static str, on: bool, enabled: bool) -> gpui::Stateful<Div> {
+pub fn segment(id: &'static str, label: &'static str, on: bool, enabled: bool) -> gpui::Stateful<Div> {
     div()
         .id(id)
         .h(px(32.))
@@ -273,7 +273,8 @@ pub fn render_settings(app: &TezApp, cx: &mut Context<TezApp>) -> impl IntoEleme
                             .gap_3()
                             .child(div().text_size(px(13.5)).child(format!("Tez {}", env!("CARGO_PKG_VERSION"))))
                             // Opens the project page in the browser; Tez itself stays offline.
-                            .child(button("about-github", Some("globe"), "GitHub").on_click(|_, _, cx| cx.open_url(env!("CARGO_PKG_REPOSITORY")))),
+                            .child(button("about-github", Some("globe"), "GitHub").on_click(|_, _, cx| cx.open_url(env!("CARGO_PKG_REPOSITORY"))))
+                            .child(button("about-license", Some("file"), t.license).on_click(cx.listener(|this, _, _, cx| this.open_license(cx)))),
                     )
                     .child(
                         div()

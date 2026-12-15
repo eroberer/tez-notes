@@ -2,6 +2,7 @@ pub mod board;
 pub mod card;
 pub mod editor;
 pub mod input;
+pub mod license;
 pub mod lists;
 pub mod overlays;
 pub mod page;

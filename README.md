@@ -12,7 +12,8 @@
 <p align="center">
   <a href="https://github.com/eroberer/tez-notes/releases/latest"><b>Download</b></a> ·
   <a href="https://eroberer.github.io/tez-notes/">Website</a> ·
-  <a href="#building-from-source">Build from source</a>
+  <a href="#building-from-source">Build from source</a> ·
+  <a href="https://github.com/eroberer/tez-notes/blob/main/CODE_SIGNING.md">Code signing policy</a>
 </p>
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/notes-dark-2720.webp"><img src="docs/screenshots/notes-2720.webp" alt="Tez showing a page with a checklist, attachments and backlinks" width="900"></picture></p>
@@ -62,7 +63,7 @@ Tez was made with one kind of machine in mind: the work computer behind a strict
 
 ## Download
 
-Get the latest version from the [Releases page](https://github.com/eroberer/tez-notes/releases/latest).
+Get the latest version from the [Releases page](https://github.com/eroberer/tez-notes/releases/latest). How releases are signed: [Code signing policy](https://github.com/eroberer/tez-notes/blob/main/CODE_SIGNING.md).
 
 | Platform | File |
 | --- | --- |
@@ -180,3 +181,5 @@ Issues and ideas are welcome. Please open an issue before starting work on a lar
 ## License
 
 Tez is released under the [MIT License](LICENSE). Bundled fonts (Inter, JetBrains Mono, Newsreader) are under the SIL Open Font License; their license texts ship in the `fonts` folder of each release.
+
+The licenses of everything built into Tez (fonts and Rust crates) are in [`THIRD_PARTY_LICENSES.txt`](crates/tez-app/assets/THIRD_PARTY_LICENSES.txt), which ships in each release and shows in the app under **Settings → About → License**.
