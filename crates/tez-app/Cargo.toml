@@ -39,5 +39,6 @@ raw-window-handle = "0.6"
 
 [target."cfg(windows)".dependencies]
 tauri-winrt-notification = "0.8.1"
-# Message box for errors that stop the app (release builds have no console).
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_UI_WindowsAndMessaging"] }
+# Message box for errors that stop the app (release builds have no console),
+# AppUserModelID, and the registry value that marks an MSI install.
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_Registry", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }

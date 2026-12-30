@@ -74,6 +74,7 @@ For managed Windows computers, next to the portable zip (which stays as it is). 
 - No custom actions. The MSI must never name or touch user data (`Documents\tez`, `%APPDATA%\tez`, notes, backups).
 - Same-version upgrades are allowed on purpose: a company repackages the same version with its own signed tez.exe. Downgrades are refused (exit code 1603).
 - It writes `InstallDir` and `Version` to `HKLM\Software\Tez`; uninstalling removes them.
+- AppUserModelID `Tez.Notes` is on the MSI's shortcut (`tez.wxs`) and set by the app at startup (`install.rs::APP_ID`); keep both equal. Toasts use it only when the running exe is the one in `InstallDir`; a portable copy keeps `POWERSHELL_APP_ID`.
 - WiX builds MSIs only on Windows. Standard directory ids (e.g. `FontsFolder` = C:\Windows\Fonts) must not be reused for our own folders.
 
 ## Code signing
@@ -109,10 +110,10 @@ Phase 3 (UI to the screen designs): custom title bar with tabs, sidebar (Today/O
 - Schema versions: `db::open` refuses a database whose `PRAGMA user_version` is above `db::SCHEMA_VERSION` (`Error::NewerSchema`) before writing anything to it, and `backup::validate_zip` (so also `restore_zip`) reads the same number from the zipped database's header. The app says "made by a newer version of Tez, please update".
 - Saving: `EditorEvent::Save { revision, body }`; the editor counts text as saved only when the app calls `mark_saved(revision)` after `save_page_body` succeeds. A failed save keeps the page dirty (next autosave or flush retries) and the error in the error bar; on quit it is shown in a message box.
 - Title bar (`ui/titlebar.rs`): the whole bar is `WindowControlArea::Drag`; tabs, the + button, the search box and the window buttons `.occlude()` it so they stay clickable. Windows treats the drag area as the caption (move, Aero Snap, double-click maximize). On macOS GPUI 0.2.2's `start_window_move` does nothing, so a mouse down calls AppKit's `performWindowDragWithEvent` (via `objc`, from a spawned task so its event loop runs outside the GPUI update) and a double click calls `titlebar_double_click`. First window: 1360×860 centered on the main screen, or maximized when that doesn't fit (`main.rs::initial_bounds`).
-- Windows-only code (toast, icon resource, message box) is not compiled on macOS: check it with the release workflow (`workflow_dispatch`).
+- Windows-only code (toast, AppUserModelID, icon resource, message box) is not compiled on macOS: check it with the release workflow (`workflow_dispatch`).
 
 ## Next steps
 
-1. Check on Windows: toast shows (under PowerShell's name, since the portable exe has no AppUserModelID), exe/taskbar icon, HTML paste from Word/Outlook and "Copy for Outlook/Word", the error message box (e.g. start a second copy: "Tez zaten açık"), and the first-launch steps in README (Unblock, SmartScreen).
+1. Check on Windows: toast shows (portable zip: under PowerShell's name; MSI: under Tez), exe/taskbar icon, HTML paste from Word/Outlook and "Copy for Outlook/Word", the error message box (e.g. start a second copy: "Tez zaten açık"), and the first-launch steps in README (Unblock, SmartScreen).
 2. PDF export (v1.x).
 3. Card archive from the board (context menu) if wanted; images: resize handles / web images are not loaded (no network).

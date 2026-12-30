@@ -33,9 +33,12 @@
       <Directory Id="INSTALLFOLDER" Name="Tez">
         <Component Id="TezExe">
           <File Id="tez.exe" Name="tez.exe" Source="$(ExePath)" KeyPath="yes">
-            <!-- All users' Start menu. -->
+            <!-- All users' Start menu. The AppUserModelID must equal APP_ID in
+                 crates/tez-app/src/install.rs; toasts are listed under it. -->
             <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Tez"
-                      WorkingDirectory="INSTALLFOLDER" Advertise="no" />
+                      WorkingDirectory="INSTALLFOLDER" Advertise="no">
+              <ShortcutProperty Key="System.AppUserModel.ID" Value="Tez.Notes" />
+            </Shortcut>
           </File>
         </Component>
         <Component Id="License">

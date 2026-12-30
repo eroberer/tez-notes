@@ -10,10 +10,12 @@ pub fn alarm(title: &str, body: &str) {
     let (title, body) = (title.to_string(), body.to_string());
     std::thread::spawn(move || {
         use tauri_winrt_notification::{Duration, Sound, Toast};
-        // Tez is a portable exe without an installer, so it has no
-        // registered AppUserModelID; Windows then lists the toast under
-        // PowerShell, the usual workaround for unpackaged apps.
-        let _ = Toast::new(Toast::POWERSHELL_APP_ID)
+        // Windows shows toasts only for an AppUserModelID it knows from a
+        // Start menu shortcut. The MSI installs one. A portable copy has
+        // none, so its toasts are listed under PowerShell, the usual
+        // workaround for unpackaged apps.
+        let app_id = if crate::install::is_msi_copy() { crate::install::APP_ID } else { Toast::POWERSHELL_APP_ID };
+        let _ = Toast::new(app_id)
             .title(&title)
             .text1(&body)
             .sound(Some(Sound::Reminder))

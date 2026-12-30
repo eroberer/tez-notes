@@ -5,6 +5,9 @@ mod app;
 mod assets;
 mod fatal;
 mod i18n;
+// Only Windows has an MSI; the tests run everywhere.
+#[cfg(any(windows, test))]
+mod install;
 mod notify;
 mod theme;
 mod ui;
@@ -19,6 +22,8 @@ fn main() {
     // Errors before and after the window opens are shown in a message box
     // (Windows) instead of closing the app without a word.
     fatal::install_panic_hook();
+    #[cfg(windows)]
+    install::set_process_app_id();
     // The store isn't open yet: first messages use the system language.
     let sys_lang = i18n::system_lang();
     fatal::set_lang(sys_lang);
