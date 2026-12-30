@@ -13,7 +13,7 @@
   <a href="https://github.com/eroberer/tez-notes/releases/latest"><b>Download</b></a> ·
   <a href="https://eroberer.github.io/tez-notes/">Website</a> ·
   <a href="#building-from-source">Build from source</a> ·
-  <a href="https://github.com/eroberer/tez-notes/blob/main/CODE_SIGNING.md">Code signing policy</a>
+  <a href="https://github.com/eroberer/tez-notes/blob/main/CODE_SIGNING.md">Code signing</a>
 </p>
 
 <p align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/screenshots/notes-dark-2720.webp"><img src="docs/screenshots/notes-2720.webp" alt="Tez showing a page with a checklist, attachments and backlinks" width="900"></picture></p>
@@ -63,18 +63,21 @@ Tez was made with one kind of machine in mind: the work computer behind a strict
 
 ## Download
 
-Get the latest version from the [Releases page](https://github.com/eroberer/tez-notes/releases/latest). How releases are signed: [Code signing policy](https://github.com/eroberer/tez-notes/blob/main/CODE_SIGNING.md).
+Get the latest version from the [Releases page](https://github.com/eroberer/tez-notes/releases/latest). Releases are currently **unsigned**; see [Code signing](https://github.com/eroberer/tez-notes/blob/main/CODE_SIGNING.md) for how to check a download.
 
 | Platform | File |
 | --- | --- |
 | Windows 10 and 11 (64-bit) | `tez-<version>-windows-x64.zip` |
+| Windows, for IT teams (SCCM) | `tez-<version>-windows-x64.msi` |
 | macOS 12+ on Apple Silicon | `tez-<version>-macos-arm64.zip` |
 
-**Windows:** unzip and run `tez.exe`. No installer and no admin rights needed. On the first launch:
+**Windows:** unzip and run `tez.exe`. The zip needs no installer and no admin rights. On the first launch:
 
 - If Windows blocks the downloaded zip, right-click it, open **Properties**, tick **Unblock**, then unzip it. Or run `Unblock-File .\tez-*.zip` in PowerShell.
 - If SmartScreen shows a warning, choose **More info**, then **Run anyway**.
-- If company policy (AppLocker or WDAC) blocks Tez, your IT team can allow it with a file hash rule (or a publisher rule once releases are signed), or you can [build Tez from source](#building-from-source).
+- If company policy (AppLocker or WDAC) blocks Tez, your IT team can allow it with a file hash rule, or you can [build Tez from source](#building-from-source).
+
+**Windows, company-wide:** the MSI installs Tez for all users into `Program Files` and needs admin rights. Silent install, upgrades, detection rules and signing with your own certificate are described in the [SCCM guide](https://github.com/eroberer/tez-notes/blob/main/docs-it/SCCM.md) (Turkish). Uninstalling never deletes notes.
 
 **macOS:** unzip and move `Tez.app` to Applications. Until the app is signed, macOS may block the first launch. In that case, right-click `Tez.app` and choose **Open**.
 
@@ -156,7 +159,7 @@ Cargo downloads dependencies during the first build. To build on an offline mach
 
 ## Releases
 
-Releases are built automatically by GitHub Actions. Pushing a version tag builds both platforms and attaches the zip files to a new release:
+Releases are built automatically by GitHub Actions. Pushing a version tag builds both platforms and attaches the zip files and the MSI to a new release:
 
 ```sh
 git tag v1.0.26

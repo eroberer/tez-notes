@@ -44,7 +44,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       # Secrets can't be used in step `if:`; this flag can. Without the
-      # secret (forks, or before SignPath is set up) tez.exe stays unsigned.
+      # secret tez.exe stays unsigned, which is the case today: SignPath
+      # Foundation did not accept Tez.
       SIGNPATH_ENABLED: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
     strategy:
       fail-fast: false
@@ -86,8 +87,8 @@ jobs:
             echo "version=dev-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           fi
 
-      # ---------- Windows: sign tez.exe (SignPath Foundation) ----------
-      # See CODE_SIGNING.md. Each request waits for an Approver to approve
+      # ---------- Windows: sign tez.exe (SignPath, not in use) ----------
+      # Skipped without the SIGNPATH_API_TOKEN secret. Each request waits for an Approver to approve
       # it by hand in SignPath, so the timeout is long (24 h).
       - name: Upload unsigned tez.exe
         id: upload-unsigned
