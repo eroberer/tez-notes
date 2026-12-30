@@ -1,5 +1,5 @@
-# Builds Tez for Windows (x64) and macOS (Apple Silicon) and publishes
-# the zipped apps to a GitHub Release when a version tag is pushed.
+# Builds Tez for Windows (x64: zip and MSI) and macOS (Apple Silicon: zip)
+# and publishes them to a GitHub Release when a version tag is pushed.
 #
 #   git tag v1.0.26 && git push origin v1.0.26
 
@@ -140,6 +140,60 @@ jobs:
           Compress-Archive -Path "dist/$name/*" -DestinationPath "dist/$name.zip"
           (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower() + "  $name.zip" | Out-File -Encoding ascii "dist/$name.zip.sha256"
 
+      # ---------- Windows: MSI for managed computers (docs-it/SCCM.md) ----------
+      # After the signing steps, so the MSI holds the final tez.exe.
+      - name: Install WiX
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          # 5.0.2 on purpose, don't move to v6 or later (see CLAUDE.md).
+          dotnet tool install --global wix --version 5.0.2
+          if ($LASTEXITCODE -ne 0) { throw "could not install WiX" }
+          Join-Path $env:USERPROFILE '.dotnet\tools' | Out-File -Append -Encoding utf8 $env:GITHUB_PATH
+
+      - name: Build MSI
+        if: runner.os == 'Windows'
+        id: msi
+        shell: pwsh
+        run: |
+          $exe = "target/${{ matrix.target }}/release/${{ env.APP_NAME }}.exe"
+          $version = ((cargo metadata --locked --no-deps --format-version 1 | ConvertFrom-Json).packages | Where-Object name -eq 'tez-app').version
+          if ($env:GITHUB_REF -like 'refs/tags/*' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "tag $env:GITHUB_REF_NAME does not match version $version in Cargo.toml"
+          }
+          ./packaging/windows/build-msi.ps1 -ExePath $exe -Version $version -OutDir dist
+          # Same exe under a lower version, only for the upgrade test.
+          ./packaging/windows/build-msi.ps1 -ExePath $exe -Version 0.0.1 -OutDir "$env:RUNNER_TEMP/old-msi"
+          "exe=$exe" >> $env:GITHUB_OUTPUT
+          "new=dist/tez-v$version-windows-x64.msi" >> $env:GITHUB_OUTPUT
+          "old=$env:RUNNER_TEMP/old-msi/tez-v0.0.1-windows-x64.msi" >> $env:GITHUB_OUTPUT
+
+      # Microsoft's own MSI checks (ICE). Findings are shown, not fatal; the
+      # install test below decides.
+      - name: Validate MSI
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          wix msi validate "${{ steps.msi.outputs.new }}"
+          if ($LASTEXITCODE -ne 0) { Write-Host "::warning::wix msi validate reported problems, see the log" }
+          exit 0
+
+      - name: Test MSI (install, upgrade, uninstall)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $old = (Resolve-Path "${{ steps.msi.outputs.old }}").Path
+          $new = (Resolve-Path "${{ steps.msi.outputs.new }}").Path
+          ./packaging/windows/test-msi.ps1 -OldMsi $old -NewMsi $new -ExePath "${{ steps.msi.outputs.exe }}" -LogDir "$env:RUNNER_TEMP/msi-logs"
+
+      - name: Upload MSI logs
+        if: failure() && runner.os == 'Windows'
+        uses: actions/upload-artifact@v5
+        with:
+          name: msi-logs
+          path: ${{ runner.temp }}/msi-logs
+          if-no-files-found: ignore
+
       # ---------- macOS: Tez.app bundle in a zip ----------
       - name: Package (macOS)
         if: runner.os == 'macOS'
@@ -186,6 +240,8 @@ jobs:
           name: ${{ matrix.label }}
           path: |
             dist/*.zip
+            dist/*.msi
+            dist/*.json
             dist/*.sha256
 
   release:
@@ -204,5 +260,7 @@ jobs:
         with:
           files: |
             dist/*.zip
+            dist/*.msi
+            dist/*.json
             dist/*.sha256
           generate_release_notes: true
