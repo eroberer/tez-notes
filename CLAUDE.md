@@ -75,6 +75,7 @@ For managed Windows computers, next to the portable zip (which stays as it is). 
 - Same-version upgrades are allowed on purpose: a company repackages the same version with its own signed tez.exe. Downgrades are refused (exit code 1603).
 - It writes `InstallDir` and `Version` to `HKLM\Software\Tez`; uninstalling removes them.
 - AppUserModelID `Tez.Notes` is on the MSI's shortcut (`tez.wxs`) and set by the app at startup (`install.rs::APP_ID`); keep both equal. Toasts use it only when the running exe is the one in `InstallDir`; a portable copy keeps `POWERSHELL_APP_ID`.
+- `packaging/windows/build-msi.ps1 -ExePath -Version -OutDir` packages a ready-made exe (so a company can sign it first) and writes the MSI, its `.sha256` and a `.json` with ProductCode, UpgradeCode, version and hash.
 - WiX builds MSIs only on Windows. Standard directory ids (e.g. `FontsFolder` = C:\Windows\Fonts) must not be reused for our own folders.
 
 ## Code signing
