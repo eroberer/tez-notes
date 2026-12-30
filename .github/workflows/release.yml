@@ -12,8 +12,6 @@ on:
 
 permissions:
   contents: write
-  # SignPath reads the unsigned tez.exe artifact with the workflow token.
-  actions: read
 
 env:
   APP_NAME: tez
@@ -42,11 +40,6 @@ jobs:
   build:
     name: Build (${{ matrix.label }})
     runs-on: ${{ matrix.os }}
-    env:
-      # Secrets can't be used in step `if:`; this flag can. Without the
-      # secret tez.exe stays unsigned, which is the case today: SignPath
-      # Foundation did not accept Tez.
-      SIGNPATH_ENABLED: ${{ secrets.SIGNPATH_API_TOKEN != '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -87,44 +80,6 @@ jobs:
             echo "version=dev-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           fi
 
-      # ---------- Windows: sign tez.exe (SignPath, not in use) ----------
-      # Skipped without the SIGNPATH_API_TOKEN secret. Each request waits for an Approver to approve
-      # it by hand in SignPath, so the timeout is long (24 h).
-      - name: Upload unsigned tez.exe
-        id: upload-unsigned
-        if: runner.os == 'Windows' && env.SIGNPATH_ENABLED == 'true'
-        uses: actions/upload-artifact@v5
-        with:
-          name: tez-unsigned-${{ matrix.label }}
-          path: target/${{ matrix.target }}/release/${{ env.APP_NAME }}.exe
-          if-no-files-found: error
-          retention-days: 1
-
-      - name: Sign tez.exe with SignPath
-        if: runner.os == 'Windows' && env.SIGNPATH_ENABLED == 'true'
-        uses: signpath/github-action-submit-signing-request@v3
-        with:
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
-          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
-          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
-          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
-          wait-for-completion: true
-          wait-for-completion-timeout-in-seconds: 86400
-          output-artifact-directory: signed
-
-      - name: Use and check the signed tez.exe
-        if: runner.os == 'Windows' && env.SIGNPATH_ENABLED == 'true'
-        shell: pwsh
-        run: |
-          $exe = "target/${{ matrix.target }}/release/${{ env.APP_NAME }}.exe"
-          Copy-Item "signed/${{ env.APP_NAME }}.exe" $exe -Force
-          $sig = Get-AuthenticodeSignature $exe
-          $signer = if ($sig.SignerCertificate) { $sig.SignerCertificate.GetNameInfo('SimpleName', $false) } else { '' }
-          Write-Host "Status: $($sig.Status)  Signer: $signer"
-          if ($sig.Status -ne 'Valid') { throw "tez.exe signature is not valid: $($sig.Status) $($sig.StatusMessage)" }
-          if ($signer -ne 'SignPath Foundation') { throw "tez.exe is signed by '$signer', expected 'SignPath Foundation'" }
-
       # ---------- Windows: portable zip with tez.exe ----------
       - name: Package (Windows)
         if: runner.os == 'Windows'
@@ -142,7 +97,8 @@ jobs:
           (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower() + "  $name.zip" | Out-File -Encoding ascii "dist/$name.zip.sha256"
 
       # ---------- Windows: MSI for managed computers (docs-it/SCCM.md) ----------
-      # After the signing steps, so the MSI holds the final tez.exe.
+      # tez.exe is unsigned; if it is ever signed here, do it before the zip
+      # and the MSI are made.
       - name: Install WiX
         if: runner.os == 'Windows'
         shell: pwsh
