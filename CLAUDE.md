@@ -15,6 +15,7 @@ crates/tez-text   dependency-free helpers (Turkish fold/sort, [[links]], orderin
 crates/tez-core   data layer: SQLite schema + migrations, Store API, search, alarms, backups, first-run seed. No UI code.
 crates/tez-app    GPUI desktop app (binary name: tez). UI only; all data access goes through tez_core::Store.
 site/             website source (index.html = English page + template, tr.json = Turkish text)
+packaging/windows/  MSI for managed computers (WiX 5.0.2)
 docs/             built website for GitHub Pages (don't edit the HTML by hand) + screenshots, fonts
 .github/workflows/release.yml   tag v* → Windows x64 zip + macOS arm64 zip on GitHub Releases
 ```
@@ -63,6 +64,17 @@ Any change to what the app looks like or does must be checked against the public
 - `README.md` (features, download, build steps, version in `git checkout v…` and the tag examples).
 - `docs/screenshots/*.webp`: retake with `PYTHON=<venv python with Pillow> scripts/screenshots.sh [scene…]` (macOS, screen unlocked). It builds a debug app, fills a temp folder with `cargo run -p tez-core --example demo_data` (English by default, `SHOT_LANG=tr` for Turkish; light, then dark), opens each scene through the debug-only `TEZ_SHOT` hook (`TezApp::screenshot_view`, window always 1360×860) and writes `<scene>[-dark]-<960|1600|2720>.webp` plus `docs/og.jpg` (`scripts/site_images.py`: 2720 is the Retina capture, lossless; smaller sizes lossy q95). README uses the 2720 ones in a `<picture>` (dark variant for dark GitHub). If the window size changes, update `SHOT_SIZE` in `scripts/build_site.py`.
 - Version bumps: `Cargo.toml` (workspace), README, release.yml comment, then `python3 scripts/build_site.py` (the site reads the version from Cargo.toml).
+
+## MSI (SCCM)
+
+For managed Windows computers, next to the portable zip (which stays as it is). Source: `packaging/windows/tez.wxs`, x64, per machine, `Program Files\Tez`.
+
+- **UpgradeCode: `{391A79DE-8693-4BF1-839A-3378517968D5}`. Never change it**, or upgrades stop removing the old version. ProductCode is generated anew on every build; never fix it.
+- WiX is pinned to **5.0.2**; don't use v6 or later.
+- No custom actions. The MSI must never name or touch user data (`Documents\tez`, `%APPDATA%\tez`, notes, backups).
+- Same-version upgrades are allowed on purpose: a company repackages the same version with its own signed tez.exe. Downgrades are refused (exit code 1603).
+- It writes `InstallDir` and `Version` to `HKLM\Software\Tez`; uninstalling removes them.
+- WiX builds MSIs only on Windows. Standard directory ids (e.g. `FontsFolder` = C:\Windows\Fonts) must not be reused for our own folders.
 
 ## Code signing
 

@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Tez for managed Windows computers (SCCM/Intune): x64, per machine, silent.
+     Built by build-msi.ps1 with WiX 5.0.2, which passes Version, ExePath and
+     RepoRoot. Don't move to WiX 6 or later.
+
+     No custom actions, and nothing here may ever name the user's data
+     (Documents\tez, %APPDATA%\tez): what the MSI doesn't know, it can't remove. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <!-- UpgradeCode ties all versions together: NEVER change it (see CLAUDE.md).
+       ProductCode is left out on purpose, so every build gets a new one.
+       Codepage 1254 is for the Turkish half of the downgrade message. -->
+  <Package Name="Tez" Manufacturer="Tez" Version="$(Version)"
+           UpgradeCode="391A79DE-8693-4BF1-839A-3378517968D5"
+           Scope="perMachine" Language="1033" Codepage="1254" Compressed="yes">
+
+    <SummaryInformation Description="Tez $(Version)" Codepage="1252" />
+    <MediaTemplate EmbedCab="yes" />
+
+    <!-- Same-version upgrades are allowed because an MSI repackaged with a
+         company-signed tez.exe has the same version but a new ProductCode;
+         without this both would stay in the installed apps list. The old
+         version is removed inside the transaction: a failed upgrade puts it back. -->
+    <MajorUpgrade AllowSameVersionUpgrades="yes" Schedule="afterInstallInitialize"
+                  DowngradeErrorMessage="A newer version of Tez is already installed. To install version $(Version), uninstall the newer one first. / Tez'in daha yeni bir sürümü zaten kurulu. $(Version) sürümünü kurmak için önce yeni sürümü kaldırın." />
+
+    <Icon Id="tez.ico" SourceFile="$(RepoRoot)\crates\tez-app\assets\icon\tez.ico" />
+    <Property Id="ARPPRODUCTICON" Value="tez.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/eroberer/tez-notes" />
+    <Property Id="ARPHELPLINK" Value="https://github.com/eroberer/tez-notes/issues" />
+    <Property Id="ARPNOMODIFY" Value="1" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Tez">
+        <Component Id="TezExe">
+          <File Id="tez.exe" Name="tez.exe" Source="$(ExePath)" KeyPath="yes">
+            <!-- All users' Start menu. -->
+            <Shortcut Id="StartMenuShortcut" Directory="ProgramMenuFolder" Name="Tez"
+                      WorkingDirectory="INSTALLFOLDER" Advertise="no" />
+          </File>
+        </Component>
+        <Component Id="License">
+          <File Name="LICENSE" Source="$(RepoRoot)\LICENSE" KeyPath="yes" />
+        </Component>
+        <Component Id="ThirdPartyLicenses">
+          <File Source="$(RepoRoot)\crates\tez-app\assets\THIRD_PARTY_LICENSES.txt" KeyPath="yes" />
+        </Component>
+        <!-- The app reads InstallDir to tell this copy from a portable one. -->
+        <Component Id="Registry">
+          <RegistryKey Root="HKLM" Key="Software\Tez">
+            <RegistryValue Name="InstallDir" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
+            <RegistryValue Name="Version" Type="string" Value="$(Version)" />
+          </RegistryKey>
+        </Component>
+        <Directory Id="FontLicensesFolder" Name="fonts">
+          <Component Id="InterLicense">
+            <File Source="$(RepoRoot)\crates\tez-app\assets\fonts\Inter-OFL.txt" KeyPath="yes" />
+          </Component>
+          <Component Id="JetBrainsMonoLicense">
+            <File Source="$(RepoRoot)\crates\tez-app\assets\fonts\JetBrainsMono-OFL.txt" KeyPath="yes" />
+          </Component>
+          <Component Id="NewsreaderLicense">
+            <File Source="$(RepoRoot)\crates\tez-app\assets\fonts\Newsreader-OFL.txt" KeyPath="yes" />
+          </Component>
+        </Directory>
+      </Directory>
+    </StandardDirectory>
+
+    <StandardDirectory Id="ProgramMenuFolder" />
+
+    <Feature Id="Main" Title="Tez">
+      <ComponentRef Id="TezExe" />
+      <ComponentRef Id="License" />
+      <ComponentRef Id="ThirdPartyLicenses" />
+      <ComponentRef Id="Registry" />
+      <ComponentRef Id="InterLicense" />
+      <ComponentRef Id="JetBrainsMonoLicense" />
+      <ComponentRef Id="NewsreaderLicense" />
+    </Feature>
+  </Package>
+</Wix>
