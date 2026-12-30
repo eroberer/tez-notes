@@ -16,6 +16,7 @@ crates/tez-core   data layer: SQLite schema + migrations, Store API, search, ala
 crates/tez-app    GPUI desktop app (binary name: tez). UI only; all data access goes through tez_core::Store.
 site/             website source (index.html = English page + template, tr.json = Turkish text)
 packaging/windows/  MSI for managed computers (WiX 5.0.2)
+docs-it/          guide for IT teams (SCCM, Turkish); not part of the website
 docs/             built website for GitHub Pages (don't edit the HTML by hand) + screenshots, fonts
 .github/workflows/release.yml   tag v* → Windows x64 zip + MSI and macOS arm64 zip on GitHub Releases
 ```
@@ -77,6 +78,7 @@ For managed Windows computers, next to the portable zip (which stays as it is). 
 - AppUserModelID `Tez.Notes` is on the MSI's shortcut (`tez.wxs`) and set by the app at startup (`install.rs::APP_ID`); keep both equal. Toasts use it only when the running exe is the one in `InstallDir`; a portable copy keeps `POWERSHELL_APP_ID`.
 - `packaging/windows/build-msi.ps1 -ExePath -Version -OutDir` packages a ready-made exe (so a company can sign it first) and writes the MSI, its `.sha256` and a `.json` with ProductCode, UpgradeCode, version and hash.
 - `release.yml` builds the MSI after the exe signing steps, then `test-msi.ps1` installs a 0.0.1 test MSI, upgrades, tries a downgrade and uninstalls on the runner, checking files, shortcut, registry, installed apps list and that user files survive.
+- `docs-it/SCCM.md` (Turkish) is the guide for IT teams; keep it in step with the MSI.
 - WiX builds MSIs only on Windows. Standard directory ids (e.g. `FontsFolder` = C:\Windows\Fonts) must not be reused for our own folders.
 
 ## Code signing
